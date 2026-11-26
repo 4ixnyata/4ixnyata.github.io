@@ -561,3 +561,27 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px
   .du-pair { width: 66px; height: 94px; }
   .cg-hand { min-height: 82px; }
 }
+
+/* ===== Пианино ===== */
+.pn-wrap { width: 100%; max-width: 900px; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+.pn-top { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+.pn-song { font: 900 18px var(--head); color: var(--c); }
+.pn-note { font: 900 40px var(--head); min-height: 48px; text-shadow: 0 0 18px color-mix(in srgb, var(--c) 60%, transparent); }
+.pn-prog { width: 70%; height: 8px; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.pn-prog i { display: block; height: 100%; width: 0; background: var(--c); transition: width .2s; }
+.pn-keys { position: relative; height: min(46vh, 300px); flex: none; touch-action: none; }
+.pn-w, .pn-b { position: absolute; top: 0; box-sizing: border-box; cursor: pointer; transition: background .06s, transform .06s; }
+.pn-w { height: 100%; border: 1.5px solid #12081f; border-radius: 0 0 10px 10px; background: linear-gradient(#fff, #e9e4f5); }
+.pn-w span { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 800; color: #8a7fa8; }
+.pn-b { height: 60%; z-index: 2; border-radius: 0 0 7px 7px; background: linear-gradient(#2a2140, #0e0a18); box-shadow: 0 4px 6px rgba(0, 0, 0, .5); }
+.pn-w.down { background: linear-gradient(#ffe98a, var(--c)); transform: translateY(2px); }
+.pn-b.down { background: linear-gradient(#ffe98a, #c79a00); }
+.pn-w.next { background: linear-gradient(#fff, #7cf7ff); box-shadow: inset 0 -8px 0 #3de0ff; animation: pnPulse .8s infinite alternate; }
+.pn-b.next { background: linear-gradient(#3de0ff, #127c9a); animation: pnPulse .8s infinite alternate; }
+.pn-w.miss, .pn-b.miss { background: #ff5a6e !important; }
+@keyframes pnPulse { to { filter: brightness(1.25); } }
+.pn-ctl { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.pn-oct { min-width: 56px; text-align: center; font-weight: 900; color: var(--mute); }
+.pn-ctl .cg-btn { min-width: 52px; }
+.pn-ctl .cg-btn[hidden] { display: none; }
+.pn-song small { display: block; margin-top: 4px; font: 700 13px system-ui, sans-serif; color: var(--mute); }
