@@ -226,7 +226,7 @@
         try { await Arcade.Net.lib(); } catch (e) { return fail("Не загрузилась сетевая библиотека. Проверь интернет."); }
         const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         const code = Array.from({ length: 4 }, () => ABC[(Math.random() * ABC.length) | 0]).join("");
-        const peer = new window.Peer(Arcade.Net.peerId(def.id, code));
+        const peer = Arcade.Net.newPeer(Arcade.Net.peerId(def.id, code));
         room = { peer, code, guests: [], bots: 0, started: false };
         const my = room;
         peer.on("open", () => { if (room === my) lobby(); });
@@ -311,9 +311,9 @@
         if (code.length !== 4) return;
         ctx.overlay({ title: "Подключаюсь… 📡", text: "Ищу комнату " + code, buttons: [{ label: "Отмена", ghost: true, onClick: () => { closeNet(); ctx.intro(); } }] });
         try { await Arcade.Net.lib(); } catch (e) { return fail("Не загрузилась сетевая библиотека. Проверь интернет."); }
-        const peer = new window.Peer();
+        const peer = Arcade.Net.newPeer();
         let done = false;
-        const timer = setTimeout(() => { if (!done) { try { peer.destroy(); } catch (e) { /* ничего */ } fail(`Комната ${code} не отвечает. Проверь код или попробуй другую сеть.`); } }, 15000);
+        const timer = setTimeout(() => { if (!done) { try { peer.destroy(); } catch (e) { /* ничего */ } fail(`Комната ${code} не отвечает. ${Arcade.Net.NO_LINK}`); } }, Arcade.Net.WAIT);
         peer.on("error", (e) => {
           if (done) return;
           done = true; clearTimeout(timer);

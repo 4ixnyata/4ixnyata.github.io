@@ -10,6 +10,23 @@
   const newCode = () => Array.from({ length: 4 }, () => ABC[(Math.random() * ABC.length) | 0]).join("");
   const peerId = (game, code) => `neon-arcade-${game}-${code}`;
 
+  /* Настройки связи.
+     STUN — помогают телефонам узнать свой внешний адрес и соединиться напрямую.
+     TURN — посредник: через него идёт игра, если напрямую нельзя (другая страна,
+     мобильный интернет, строгий Wi-Fi). Сюда вставляются данные TURN-сервера,
+     например: { urls: ["turn:АДРЕС:80", "turn:АДРЕС:443?transport=tcp"], username: "ЛОГИН", credential: "ПАРОЛЬ" } */
+  const TURN = [];
+  const ICE = {
+    iceServers: [
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+      { urls: "stun:stun.cloudflare.com:3478" },
+      ...TURN,
+    ],
+  };
+  const newPeer = (id) => (id ? new window.Peer(id, { config: ICE }) : new window.Peer({ config: ICE }));
+  const WAIT = 25000; // сколько ждём соединения — через посредника бывает дольше
+  const NO_LINK = "Не получилось соединиться: сеть одного из вас не пускает прямое соединение. Попробуйте другую сеть (Wi-Fi ↔ мобильный интернет).";
+
   let libP = null;
   function loadLib() {
     if (window.Peer) return Promise.resolve();
@@ -84,7 +101,7 @@
         loading("Создаю комнату…");
         try { await loadLib(); } catch (e) { return fail("Не загрузилась сетевая библиотека. Проверь интернет."); }
         const code = newCode();
-        peer = new window.Peer(peerId(game, code));
+        peer = newPeer(peerId(game, code));
         peer.on("open", () => {
           ctx.overlay({
             title: "Комната создана",
@@ -127,7 +144,7 @@
         if (code.length !== 4) return;
         loading("Ищу комнату " + code + "…");
         try { await loadLib(); } catch (e) { return fail("Не загрузилась сетевая библиотека. Проверь интернет."); }
-        peer = new window.Peer();
+        peer = newPeer();
         peer.on("open", () => {
           const conn = peer.connect(peerId(game, code), { reliable: true, serialization: "json" });
           conn.on("open", () => {
@@ -136,7 +153,7 @@
             peer = null;
             resolve(wrap(p, conn, "guest"));
           });
-          timer = setTimeout(() => fail(`Комната ${code} не отвечает. Проверь код или попробуй другую сеть (Wi-Fi ↔ мобильный интернет).`), 15000);
+          timer = setTimeout(() => fail(`Комната ${code} нашлась, но соединиться не вышло. ${NO_LINK}`), WAIT);
         });
         peer.on("error", (e) => {
           if (!peer) return;
@@ -149,5 +166,5 @@
     });
   }
 
-  Arcade.Net = { connect, lib: loadLib, peerId, wrap };
+  Arcade.Net = { connect, lib: loadLib, peerId, wrap, newPeer, WAIT, NO_LINK };
 })();
