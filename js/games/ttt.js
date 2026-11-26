@@ -50,6 +50,7 @@
       { id: "bot", label: "Бот: хитрый", sub: "иногда зевает" },
       { id: "pro", label: "Бот: гений", sub: "не проигрывает никогда 🤖" },
       { id: "duo", label: "Вдвоём", sub: "на одном телефоне" },
+      { id: "online", label: "🌐 По сети", sub: "с другом по коду комнаты" },
     ],
     cardInfo(store) {
       const t = loadTally(store);
@@ -76,17 +77,45 @@
       let b = Array(9).fill(""), turn = "X", mode = "", round = 0, busy = false, botT = 0;
       let tally = loadTally(ctx.store);
       let duo = { x: 0, o: 0, d: 0 };
+      const online = () => mode === "online";
+      const vsBot = () => mode !== "duo" && !online();
+
+      /* ---------- Игра по сети ---------- */
+      let link = null, me = "X", pendingFirst = null, net = { me: 0, op: 0, d: 0 };
+      async function goOnline() {
+        const l = await Arcade.Net.connect(ctx, "ttt");
+        if (!l) return;
+        link = l;
+        me = link.role === "host" ? "X" : "O";
+        net = { me: 0, op: 0, d: 0 };
+        round = 0;
+        link.onData((m) => {
+          if (m.t === "round") { pendingFirst = m.first; ctx.restart(); }
+          else if (m.t === "again") { if (link.role === "host" && winner(b)) ctx.restart(); }
+          else if (m.t === "move") { if (turn && turn !== me && !b[m.i] && !winner(b)) put(m.i, true); }
+        });
+        link.onClose(() => {
+          link = null;
+          ctx.overlay({
+            title: "Связь потеряна 📡", text: "Соперник вышел или пропал интернет.",
+            buttons: [{ label: "Подключиться снова", onClick: () => ctx.restart() }, { label: "Другой режим", ghost: true, onClick: () => ctx.intro() }],
+          });
+        });
+        ctx.restart();
+      }
 
       function fit() {
         const { w, h } = ctx.size();
         boardEl.style.setProperty("--S", Math.floor(Math.min(w, h - 50, 420)) + "px");
       }
       function showTally() {
-        ctx.score(mode !== "duo" ? `${tally.w}:${tally.l}` : `${duo.x}:${duo.o}`);
+        ctx.score(online() ? `${net.me}:${net.op}` : vsBot() ? `${tally.w}:${tally.l}` : `${duo.x}:${duo.o}`);
       }
       function showTurn() {
+        if (!turn) { turnEl.textContent = "Ждём соперника…"; return; }
         const mark = turn === "X" ? `<b class="x">X</b>` : `<b class="o">O</b>`;
-        turnEl.innerHTML = mode !== "duo" ? (turn === "X" ? `Твой ход ${mark}` : `Бот думает… ${mark}`) : `Ходит ${mark}`;
+        turnEl.innerHTML = online() ? (turn === me ? `Твой ход ${mark}` : `Ход соперника… ${mark}`)
+          : vsBot() ? (turn === "X" ? `Твой ход ${mark}` : `Бот думает… ${mark}`) : `Ходит ${mark}`;
       }
       function render() {
         cells.forEach((c, i) => {
@@ -96,7 +125,8 @@
         });
       }
 
-      function put(i) {
+      function put(i, remote) {
+        if (online() && !remote && link) link.send({ t: "move", i });
         b[i] = turn;
         render();
         cells[i].classList.add("put");
@@ -106,20 +136,24 @@
         if (res) return finish(res);
         turn = turn === "X" ? "O" : "X";
         showTurn();
-        if (mode !== "duo" && turn === "O") {
+        if (vsBot() && turn === "O") {
           busy = true;
           botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 450);
         }
       }
       function human(i) {
-        if (!ctx.running || busy || b[i] || (mode !== "duo" && turn !== "X")) return;
+        if (!ctx.running || busy || b[i] || !turn || winner(b) || (vsBot() && turn !== "X") || (online() && turn !== me)) return;
         put(i);
       }
       function finish(res) {
         if (res.line) res.line.forEach((i) => cells[i].classList.add("win"));
         boardEl.classList.add("end");
         let title, win;
-        if (mode !== "duo") {
+        if (online()) {
+          if (res.w === me) { net.me++; title = "Ты выиграл! 🎉"; win = true; }
+          else if (res.w) { net.op++; title = "Соперник победил 😤"; win = false; }
+          else { net.d++; title = "Ничья 🤝"; win = false; }
+        } else if (vsBot()) {
           if (res.w === "X") { tally.w++; title = "Ты выиграл! 🎉"; win = true; }
           else if (res.w === "O") { tally.l++; title = "Бот победил 🤖"; win = false; }
           else { tally.d++; title = "Ничья 🤝"; win = false; }
@@ -132,7 +166,7 @@
         }
         showTally();
         turnEl.textContent = "";
-        const text = mode !== "duo" ? `Счёт: ты ${tally.w} · бот ${tally.l} · ничьих ${tally.d}` : `Счёт: X ${duo.x} · O ${duo.o} · ничьих ${duo.d}`;
+        const text = online() ? `Счёт: ты ${net.me} · соперник ${net.op} · ничьих ${net.d}` : vsBot() ? `Счёт: ты ${tally.w} · бот ${tally.l} · ничьих ${tally.d}` : `Счёт: X ${duo.x} · O ${duo.o} · ничьих ${duo.d}`;
         ctx.over({ title, text, win, noRecord: true, again: "Ещё раунд", delay: 700 });
       }
 
@@ -143,26 +177,42 @@
         start(m) {
           clearTimeout(botT);
           busy = false;
+          if (m !== "online" && link) { link.close(); link = null; }
           if (m !== mode) { mode = m; round = 0; }
-          round++;
           b = Array(9).fill("");
           cells.forEach((c) => c.classList.remove("win", "put"));
           boardEl.classList.remove("end");
+          if (online()) {
+            render();
+            if (!link) { turn = null; showTurn(); goOnline(); return; }
+            if (link.role === "host") {
+              // Хозяин комнаты решает, кто ходит первым
+              round++;
+              turn = round % 2 ? "X" : "O";
+              link.send({ t: "round", first: turn });
+            } else if (pendingFirst) { turn = pendingFirst; pendingFirst = null; }
+            else { turn = null; link.send({ t: "again" }); }
+            showTally();
+            showTurn();
+            if (turn) turnEl.innerHTML += ` <small class="net-you">ты — ${me}</small>`;
+            return;
+          }
+          round++;
           // Первым ходят по очереди: раунд — X, раунд — O
           turn = round % 2 ? "X" : "O";
           render();
           showTally();
           showTurn();
-          if (mode !== "duo" && turn === "O") {
+          if (vsBot() && turn === "O") {
             busy = true;
             botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 550);
           }
         },
         pause() { clearTimeout(botT); },
-        resume() { if (mode !== "duo" && turn === "O" && !winner(b)) { busy = true; botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 400); } },
+        resume() { if (vsBot() && turn === "O" && !winner(b)) { busy = true; botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 400); } },
         key(e) { const n = +e.key; if (n >= 1 && n <= 9) { human(n - 1); return true; } return false; },
         resize: fit,
-        destroy() { clearTimeout(botT); },
+        destroy() { clearTimeout(botT); if (link) link.close(); },
       };
     },
   });

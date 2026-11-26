@@ -455,3 +455,13 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px
 .tw-cvs { cursor: pointer; }
 .fr-cvs { cursor: crosshair; }
 .so-undo, .so-reset { width: 52px !important; height: 44px !important; font-size: 22px; border-radius: 12px; }
+
+/* ---------- Игра по сети ---------- */
+.net-code { margin: 4px 0 6px; font: 400 54px/1.1 var(--head); letter-spacing: .18em; color: #fff; text-shadow: 0 0 16px var(--c); user-select: all; -webkit-user-select: all; }
+.net-wait { color: var(--mute); margin: 0 0 14px; }
+.net-input {
+  display: block; width: 100%; margin: 0 0 14px; padding: 12px; border: 0; border-radius: 14px; text-align: center;
+  font: 400 40px/1.1 var(--head); letter-spacing: .2em; color: #fff; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 2px var(--c); outline: none;
+}
+.net-input::placeholder { color: rgba(255, 255, 255, .25); }
+.net-you { font: 800 13px Nunito, sans-serif; color: var(--mute); }

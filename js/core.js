@@ -378,6 +378,7 @@
       overlay: (o) => { if (alive()) overlay(o); },
       hide: () => { if (alive()) hideOverlay(); },
       restart: () => { if (alive()) start(me.mode); },
+      intro: () => { if (alive()) intro(); },
       sfx: (n) => Sound.play(n),
       vibe, confetti, store,
     };
@@ -540,6 +541,7 @@
   /* ---------- Клавиатура ---------- */
   addEventListener("keydown", (e) => {
     if (!cur || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && e.target.tagName === "INPUT") return; // печатают код комнаты — не мешаем
     if (e.key === "Escape") {
       e.preventDefault();
       if (cur.paused) setPause(false); else if (cur.running) setPause(true); else goHome();
