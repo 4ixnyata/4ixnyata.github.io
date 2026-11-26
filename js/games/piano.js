@@ -24,14 +24,28 @@
   ];
 
   // Клавиши компьютера: нижний ряд — белые, верхний — чёрные
-  const WHITE_KEYS = "asdfghjkl;'";
-  const BLACK_KEYS = { w: 0, e: 1, t: 3, y: 4, u: 5, o: 7, p: 8 }; // индекс белой клавиши слева от чёрной
+  // Клавиши компьютера (как в музыкальных программах): два ряда — две октавы.
+  // Нижний ряд Z X C V B N M — белые первой октавы, S D G H J — чёрные.
+  // Верхний ряд Q W E R T Y U I O P — белые второй октавы, 2 3 5 6 7 9 0 — чёрные.
+  // Число — сколько полутонов от самой левой «до».
+  const KEYMAP = {
+    KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6, KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11,
+    KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17, Digit5: 18, KeyT: 19, Digit6: 20, KeyY: 21, Digit7: 22, KeyU: 23,
+    KeyI: 24, Digit9: 25, KeyO: 26, Digit0: 27, KeyP: 28,
+  };
+  // Подпись на клавише: какая буква её играет
+  const KEYLABEL = {};
+  Object.entries(KEYMAP).forEach(([code, n]) => { KEYLABEL[n] = code.replace(/^(Key|Digit)/, ""); });
+  const SIZES = [7, 10, 12, 15, 17, 22, 29]; // сколько белых клавиш можно выбрать
+  // Названия октав, как в музыкальной школе (по номеру нижней «до»)
+  const OCT = { 1: "субконтроктава", 2: "контроктава", 3: "большая окт.", 4: "малая окт.", 5: "первая окт.", 6: "вторая окт.", 7: "третья окт.", 8: "четвёртая окт.", 9: "пятая окт." };
+  const SHORT = ["До", "", "Ре", "", "Ми", "Фа", "", "Соль", "", "Ля", "", "Си"];
 
   Arcade.add({
     id: "piano", name: "Пианино", emoji: "🎹", color: "#ffd23d", scoreIcon: "🎵", noBest: true,
     desc: "Играй сам или выучи мелодию",
-    how: "Нажимай клавиши — можно несколькими пальцами и вести пальцем по клавишам. В режиме «Учим мелодию» нажимай подсвеченную клавишу — и сыграешь песню целиком. ◀ ▶ — сменить октаву.",
-    keys: "<kbd>A</kbd>–<kbd>'</kbd> — белые клавиши · <kbd>W E T Y U O P</kbd> — чёрные · <kbd>Z</kbd>/<kbd>X</kbd> — октава ниже/выше",
+    how: "Белые клавиши — ноты До Ре Ми Фа Соль Ля Си, чёрные — полутона между ними. Жми несколькими пальцами или веди пальцем по клавишам. «− 🎹 +» — меньше или больше клавиш (до 4 октав, удобно повернуть телефон боком). ◀ ▶ — ниже или выше. В «Учим мелодию» нажимай подсвеченную клавишу. ❓ — подсказка во время игры.",
+    keys: "<kbd>Z X C V B N M</kbd> — белые первой октавы, <kbd>S D G H J</kbd> — чёрные · <kbd>Q W E R T Y U I O P</kbd> — белые второй октавы, <kbd>2 3 5 6 7 9 0</kbd> — чёрные · <kbd>←</kbd> <kbd>→</kbd> — октава · <kbd>−</kbd> <kbd>+</kbd> — число клавиш · буквы подписаны на клавишах",
     tips: ["Не спеши — в режиме обучения клавиша ждёт тебя.", "Нажми «Послушать», чтобы услышать, как звучит мелодия.", "Включи звук 🔊, если ничего не слышно."],
     get modes() {
       return [{ id: "", label: "🎹 Свободная игра", sub: "просто играй" }].concat(SONGS.map((s) => ({ id: s.id, label: "🎵 " + s.name, sub: "учим мелодию · " + s.sub })));
@@ -47,12 +61,15 @@
       const songEl = wrap.querySelector(".pn-song"), progEl = wrap.querySelector(".pn-prog i");
       const ctl = document.createElement("div");
       ctl.className = "pn-ctl";
-      ctl.innerHTML = `<button type="button" class="cg-btn pn-down">◀</button><span class="pn-oct"></span><button type="button" class="cg-btn pn-up">▶</button><button type="button" class="cg-btn pn-listen">▶ Послушать</button>`;
+      ctl.innerHTML = `<button type="button" class="cg-btn pn-less" title="Меньше клавиш">−</button><span class="pn-size"></span><button type="button" class="cg-btn pn-more" title="Больше клавиш">+</button>
+        <button type="button" class="cg-btn pn-down" title="Ниже">◀</button><span class="pn-oct"></span><button type="button" class="cg-btn pn-up" title="Выше">▶</button>
+        <button type="button" class="cg-btn pn-help" title="Как играть">❓</button><button type="button" class="cg-btn pn-listen">▶ Послушать</button>`;
       ctx.controls.append(ctl);
       const listenBtn = ctl.querySelector(".pn-listen");
 
       let base = 60;        // самая левая белая клавиша (до первой октавы)
-      let whites = 10;      // сколько белых клавиш влезает
+      let whites = 10;      // сколько белых клавиш сейчас
+      let size = ctx.store.get("piano-size", 0); // выбор игрока (0 — по ширине экрана)
       let song = null, pos = 0, played = 0, demoT = [];
       const keyEls = new Map(); // номер ноты → элемент
       const voices = new Map(); // номер ноты → звучащий голос
@@ -94,7 +111,8 @@
       /* ---------- Клавиатура ---------- */
       function build() {
         const W = keysEl.clientWidth || 360;
-        whites = W < 420 ? 10 : W < 640 ? 12 : 15;
+        whites = size || (W < 420 ? 10 : W < 640 ? 12 : 15);
+        keysEl.classList.toggle("narrow", W / whites < 30); // узкие клавиши — подписи мельче
         keysEl.innerHTML = "";
         keyEls.clear();
         let m = base, wi = 0;
@@ -105,7 +123,7 @@
             k.className = "pn-w";
             k.style.left = wi * ww + "%"; k.style.width = ww + "%";
             k.dataset.m = m;
-            k.innerHTML = `<span>${m % 12 === 0 ? NAMES[0] + (Math.floor(m / 12) - 4 || "") : ""}</span>`;
+            k.innerHTML = `<span>${SHORT[m % 12]}${m % 12 === 0 ? "<sub>" + (Math.floor(m / 12) - 1) + "</sub>" : ""}</span>${label(m)}`;
             keysEl.append(k); keyEls.set(m, k);
             wi++;
           } else {
@@ -113,17 +131,19 @@
             k.className = "pn-b";
             k.style.left = (wi - 0.32) * ww + "%"; k.style.width = ww * 0.64 + "%";
             k.dataset.m = m;
+            k.innerHTML = label(m);
             keysEl.append(k); keyEls.set(m, k);
           }
           m++;
         }
-        ctl.querySelector(".pn-oct").textContent = `${NAMES[base % 12]} ${Math.floor(base / 12) - 4}`;
+        ctl.querySelector(".pn-oct").textContent = OCT[Math.floor(base / 12)] || "";
+        ctl.querySelector(".pn-size").textContent = `🎹 ${whites}`;
         mark();
       }
       const lastNote = () => { let m = base, wi = 0; while (true) { if (!isBlack(m)) { wi++; if (wi === whites) return m; } m++; } };
       function shift(d) {
         const nb = base + d * 12;
-        if (nb < 36 || nb > 84) return;
+        if (nb < 24 || nb + Math.ceil(whites / 7) * 12 > 120) return;
         base = nb; build();
       }
 
@@ -190,6 +210,41 @@
       keysEl.addEventListener("pointerup", up);
       keysEl.addEventListener("pointercancel", up);
 
+      // Буква клавиатуры на клавише (видна только на ПК)
+      function label(m) { const l = KEYLABEL[m - base]; return l ? `<em class="pc-only">${l}</em>` : ""; }
+      // С какой «до» начинать: чем длиннее клавиатура, тем левее, чтобы середина пианино была в центре
+      function startBase() {
+        const w = size || (keysEl.clientWidth < 420 ? 10 : keysEl.clientWidth < 640 ? 12 : 15);
+        return 60 - 12 * Math.floor((Math.ceil(w / 7) - 1) / 2);
+      }
+      // Больше / меньше клавиш
+      function resize(d) {
+        let i = SIZES.indexOf(whites);
+        if (i < 0) i = d > 0 ? SIZES.findIndex((s) => s > whites) - 1 : SIZES.findIndex((s) => s > whites);
+        const ni = Math.max(0, Math.min(SIZES.length - 1, i + d));
+        size = SIZES[ni];
+        ctx.store.set("piano-size", size);
+        base = startBase();
+        build();
+      }
+      function help() {
+        stopDemo();
+        ctx.overlay({
+          title: "🎹 Как играть",
+          html: `<ul class="pn-help-list">
+            <li><b>Белые</b> клавиши — ноты До, Ре, Ми, Фа, Соль, Ля, Си. <b>Чёрные</b> — полутона между ними (диезы).</li>
+            <li>Можно жать <b>несколькими пальцами</b> — получатся аккорды — и <b>вести пальцем</b> по клавишам.</li>
+            <li><b>− 🎹 +</b> — меньше или больше клавиш, до 29 белых (4 октавы). Удобнее, если повернуть телефон боком.</li>
+            <li><b>◀ ▶</b> — сдвинуть клавиатуру ниже или выше («первая» октава — середина пианино, её «До» подписано До4).</li>
+            <li><b>Учим мелодию:</b> жми клавишу, которая светится голубым. «▶ Послушать» — сыграет мелодию сам.</li>
+            <li class="pc-only"><b>На компьютере:</b> нижний ряд <kbd>Z X C V B N M</kbd> — белые, <kbd>S D G H J</kbd> — чёрные; верхний ряд <kbd>Q W E R T Y U I O P</kbd> — белые следующей октавы, <kbd>2 3 5 6 7 9 0</kbd> — чёрные. Буквы подписаны прямо на клавишах. <kbd>←</kbd> <kbd>→</kbd> — октава, <kbd>−</kbd> <kbd>+</kbd> — число клавиш, <kbd>?</kbd> — эта подсказка.</li>
+          </ul>`,
+          buttons: [{ label: "Понятно", onClick: () => ctx.hide() }],
+        });
+      }
+      ctl.querySelector(".pn-less").addEventListener("click", () => resize(-1));
+      ctl.querySelector(".pn-more").addEventListener("click", () => resize(1));
+      ctl.querySelector(".pn-help").addEventListener("click", help);
       ctl.querySelector(".pn-down").addEventListener("click", () => shift(-1));
       ctl.querySelector(".pn-up").addEventListener("click", () => shift(1));
       listenBtn.addEventListener("click", () => (demoT.length ? stopDemo() : demo()));
@@ -222,17 +277,9 @@
       // Клавиатура компьютера
       const held = new Set();
       // Берём физическую клавишу (e.code), чтобы работало и на русской раскладке
-      const chOf = (e) => (e.code && e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code === "Semicolon" ? ";" : e.code === "Quote" ? "'" : (e.key || "").toLowerCase());
-      function keyNote(ch) {
-        let wi = WHITE_KEYS.indexOf(ch), m = base, n = 0;
-        if (wi < 0 && BLACK_KEYS[ch] === undefined) return null;
-        const target = wi >= 0 ? wi : BLACK_KEYS[ch];
-        while (true) { if (!isBlack(m)) { if (n === target) break; n++; } m++; }
-        if (wi >= 0) return m;
-        return isBlack(m + 1) ? m + 1 : null;
-      }
+      const keyNote = (e) => (KEYMAP[e.code] === undefined ? null : base + KEYMAP[e.code]);
       const onKeyUp = (e) => {
-        const m = keyNote(chOf(e));
+        const m = keyNote(e);
         if (m != null && held.has(m)) { held.delete(m); release(m); }
       };
       window.addEventListener("keyup", onKeyUp);
@@ -243,7 +290,7 @@
           stopDemo();
           song = SONGS.find((s) => s.id === mode) || null;
           pos = 0; played = 0;
-          base = 60;
+          base = startBase();
           ctx.score(0);
           songEl.innerHTML = song ? `🎵 ${song.name}<small>жми подсвеченную клавишу</small>` : "Свободная игра";
           noteEl.textContent = song ? "👇" : "🎹";
@@ -255,12 +302,14 @@
         pause() { stopDemo(); },
         key(e) {
           if (e.repeat) return true;
-          const ch = chOf(e);
-          if (ch === "z") { shift(-1); return true; }
-          if (ch === "x") { shift(1); return true; }
-          const m = keyNote(ch);
+          if (e.key === "ArrowLeft") { shift(-1); return true; }
+          if (e.key === "ArrowRight") { shift(1); return true; }
+          if (e.code === "Minus" || e.code === "NumpadSubtract") { resize(-1); return true; }
+          if (e.code === "Equal" || e.code === "NumpadAdd") { resize(1); return true; }
+          if (e.code === "Slash" || e.key === "?") { help(); return true; }
+          const m = keyNote(e);
           if (m == null) return false;
-          if (!keyEls.has(m)) return true;
+          if (!keyEls.has(m)) { held.add(m); noteOn(m); return true; } // за краем экрана — звучит без подсветки
           held.add(m);
           press(m);
           return true;

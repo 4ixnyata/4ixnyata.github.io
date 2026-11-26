@@ -563,7 +563,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px
 }
 
 /* ===== Пианино ===== */
-.pn-wrap { width: 100%; max-width: 900px; height: 100%; display: flex; flex-direction: column; gap: 12px; }
+.pn-wrap { width: 100%; max-width: 1400px; height: 100%; display: flex; flex-direction: column; gap: 12px; }
 .pn-top { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .pn-song { font: 900 18px var(--head); color: var(--c); }
 .pn-note { font: 900 40px var(--head); min-height: 48px; text-shadow: 0 0 18px color-mix(in srgb, var(--c) 60%, transparent); }
@@ -585,3 +585,25 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px
 .pn-ctl .cg-btn { min-width: 52px; }
 .pn-ctl .cg-btn[hidden] { display: none; }
 .pn-song small { display: block; margin-top: 4px; font: 700 13px system-ui, sans-serif; color: var(--mute); }
+/* Пианино: подписи нот и букв, кнопки размера, подсказка */
+.pn-w span { bottom: 8px; font-size: 12px; color: #6e6390; }
+.pn-w span sub { font-size: 9px; }
+.pn-w em, .pn-b em { position: absolute; left: 0; right: 0; text-align: center; font-style: normal; font-weight: 900; font-size: 12px; pointer-events: none; }
+.pn-w em { bottom: 28px; color: #b0a6cc; }
+.pn-b em { bottom: 6px; color: #8d82ad; font-size: 10px; }
+.pn-keys.narrow .pn-w span { font-size: 9px; writing-mode: vertical-rl; transform: rotate(180deg); left: 50%; right: auto; translate: -50% 0; }
+.pn-keys.narrow .pn-w em { font-size: 10px; bottom: 44px; }
+.pn-keys.narrow .pn-b em { font-size: 8px; }
+.pn-ctl { gap: 6px; }
+.pn-ctl .cg-btn { min-width: 42px; height: 42px; padding: 0 10px; font-size: 15px; }
+.pn-size, .pn-oct { min-width: 0; font-size: 13px; padding: 0 2px; }
+.pn-help-list { text-align: left; margin: 0 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.4; }
+.pn-help-list kbd { font-size: 12px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .pn-wrap { gap: 4px; }
+  .pn-top { flex: none; flex-direction: row; gap: 14px; }
+  .pn-keys { height: auto; flex: 1 1 auto; min-height: 120px; }
+  .pn-note { font-size: 22px; min-height: 0; }
+  .pn-prog { width: 30%; }
+  .pn-song small { display: inline; margin-left: 8px; }
+}
