@@ -14,7 +14,7 @@
   Arcade.add({
     id: "hockey", name: "Аэрохоккей", emoji: "🏒", color: "#3dffd0", scoreIcon: "🥅", realtime: true, noBest: true,
     desc: "Против бота или вдвоём",
-    how: "Веди биту пальцем в своей половине и забивай шайбу в ворота соперника. До 7 голов. Вдвоём: положите телефон на стол, каждый играет со своей стороны.",
+    how: "Веди биту пальцем в своей половине и забивай шайбу в ворота соперника. До 7 голов. Вдвоём: положите телефон на стол, каждый играет со своей стороны. По сети: каждый на своём телефоне, твоя бита всегда снизу.",
     keys: "Мышь или <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> — бита · Вдвоём за компом: верхний — <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, нижний — стрелки · <kbd>P</kbd> — пауза",
     tips: ["Бей шайбу с разгона — чем быстрее бита, тем сильнее удар.", "Удар от борта под углом часто обманывает бота.", "Не уходи далеко от ворот, когда шайба у соперника."],
     modes: [
@@ -22,6 +22,7 @@
       { id: "mid", label: "Бот: средний", sub: "уже серьёзно" },
       { id: "hard", label: "Бот: сложный", sub: "попробуй выиграй 😈" },
       { id: "duo", label: "Вдвоём", sub: "телефон на столе" },
+      { id: "online", label: "🌐 По сети", sub: "с другом по коду комнаты" },
     ],
     cardInfo(store) {
       const t = store.get("hockey-bot", { w: 0, l: 0 });
@@ -37,6 +38,7 @@
       let W = 340, H = 580, dpr = 1, raf = 0, last = 0;
       let mode = "bot", puck, me, op, sc = [0, 0], st = "idle", wait = 0, flash = null;
       const ptr = new Map(); // палец → чья бита
+      const isBot = () => mode !== "duo" && mode !== "online";
       let tally = ctx.store.get("hockey-bot", { w: 0, l: 0 });
 
       const PR = () => W * 0.045;   // радиус шайбы
@@ -75,6 +77,7 @@
       function moveMallet(m, dt, maxV) {
         const dx = m.t.x - m.x, dy = m.t.y - m.y;
         const d = Math.hypot(dx, dy);
+        if (d === 0 || dt <= 0) { m.vx = 0; m.vy = 0; return; }
         const lim = maxV * dt;
         const k = d > lim ? lim / d : 1;
         const nx = m.x + dx * k, ny = m.y + dy * k;
@@ -165,11 +168,15 @@
         ctx.sfx(bottomScored || mode === "duo" ? "clear" : "boom");
         ctx.vibe(bottomScored ? [30, 40, 30] : 80);
         flash = { bottom: bottomScored, t: 1 };
+        if (mode === "online" && link) link.send({ t: "goal", b: bottomScored });
         if (sc[0] >= WIN || sc[1] >= WIN) {
           st = "end";
           const meWon = sc[0] > sc[1];
           let title;
-          if (mode !== "duo") {
+          if (mode === "online") {
+            if (link) link.send({ t: "end", sc });
+            title = meWon ? "Ты победил! 🏆" : "Соперник победил 😤";
+          } else if (isBot()) {
             if (meWon) tally.w++; else tally.l++;
             ctx.store.set("hockey-bot", tally);
             title = meWon ? "Ты победил! 🏆" : "Бот победил 🤖";
@@ -181,25 +188,95 @@
         reset(!bottomScored);
       }
 
+      // Клавиатура: стрелки — нижняя бита; WASD — тоже нижняя, а во «Вдвоём» — верхняя
+      function kb(m, l, r, u, d, dt) {
+        const dx = (held.has(r) ? 1 : 0) - (held.has(l) ? 1 : 0), dy = (held.has(d) ? 1 : 0) - (held.has(u) ? 1 : 0);
+        if (!dx && !dy) return;
+        const v = (H * 1.7 * dt) / Math.hypot(dx, dy); // скорость биты с клавиатуры
+        m.t.x = m.x + dx * v; m.t.y = m.y + dy * v;
+      }
+
+      /* ---------- Игра по сети ----------
+         Физику считает хозяин комнаты. Гость двигает свою биту у себя,
+         шлёт её положение хозяину и рисует то, что пришло в ответ.
+         У каждого своя бита — снизу, поэтому координаты гостя «переворачиваются».
+         Координаты передаём в долях поля — экраны у телефонов разные. */
+      let link = null, pendingNew = false, sendT = 0, opGoal = null;
+      async function goOnline() {
+        const l = await Arcade.Net.connect(ctx, "hockey");
+        if (!l) return;
+        link = l;
+        link.onData((m) => {
+          if (link.role === "host") {
+            if (m.t === "m") { op.t.x = W * (1 - m.x); op.t.y = H * (1 - m.y); }
+            else if (m.t === "again" && st === "end") ctx.restart();
+            return;
+          }
+          if (m.t === "s") {
+            // Состояние от хозяина, перевёрнутое под гостя
+            puck.x = W * (1 - m.p[0]); puck.y = H * (1 - m.p[1]);
+            puck.vx = -m.p[2] * H; puck.vy = -m.p[3] * H;
+            opGoal = { x: W * (1 - m.o[0]), y: H * (1 - m.o[1]) };
+            if (m.sc[1] !== sc[0] || m.sc[0] !== sc[1]) { sc = [m.sc[1], m.sc[0]]; ctx.score(`${sc[0]}:${sc[1]}`); }
+          } else if (m.t === "goal") {
+            const mine = !m.b; // хозяин забил снизу = гость пропустил
+            flash = { bottom: mine, t: 1 };
+            ctx.sfx(mine ? "clear" : "boom");
+            ctx.vibe(mine ? [30, 40, 30] : 80);
+          } else if (m.t === "end") {
+            sc = [m.sc[1], m.sc[0]];
+            ctx.score(`${sc[0]}:${sc[1]}`);
+            st = "end";
+            const won = sc[0] > sc[1];
+            ctx.over({ title: won ? "Ты победил! 🏆" : "Соперник победил 😤", text: `Счёт ${sc[0]} : ${sc[1]}`, win: won, noRecord: true, again: "Ещё матч", delay: 600 });
+          } else if (m.t === "new") { pendingNew = true; ctx.restart(); }
+        });
+        link.onClose(() => {
+          link = null;
+          cancelAnimationFrame(raf);
+          ctx.overlay({
+            title: "Связь потеряна 📡", text: "Соперник вышел или пропал интернет.",
+            buttons: [{ label: "Подключиться снова", onClick: () => ctx.restart() }, { label: "Другой режим", ghost: true, onClick: () => ctx.intro() }],
+          });
+        });
+        ctx.restart();
+      }
+      // Гость: только своя бита + плавное движение шайбы между пакетами
+      function guestUpdate(dt) {
+        if (flash) { flash.t -= dt * 1.5; if (flash.t <= 0) flash = null; }
+        if (st === "end") return;
+        kb(me, "arrowleft", "arrowright", "arrowup", "arrowdown", dt);
+        kb(me, "a", "d", "w", "s", dt);
+        clampMallet(me, false);
+        moveMallet(me, dt, H * 6);
+        puck.x += puck.vx * dt; puck.y += puck.vy * dt;
+        if (opGoal) { op.x += (opGoal.x - op.x) * Math.min(1, dt * 18); op.y += (opGoal.y - op.y) * Math.min(1, dt * 18); }
+        sendT -= dt;
+        if (sendT <= 0 && link) { sendT = 1 / 40; link.send({ t: "m", x: Math.round((me.x / W) * 10000) / 10000, y: Math.round((me.y / H) * 10000) / 10000 }); }
+      }
+      // Хозяин: 40 раз в секунду рассылает состояние
+      function hostSend(dt) {
+        sendT -= dt;
+        if (sendT > 0 || !link) return;
+        sendT = 1 / 40;
+        const r = (v) => Math.round(v * 10000) / 10000;
+        link.send({ t: "s", p: [r(puck.x / W), r(puck.y / H), r(puck.vx / H), r(puck.vy / H)], o: [r(me.x / W), r(me.y / H)], sc });
+      }
+
       function update(dt) {
+        if (mode === "online" && link && link.role === "guest") return guestUpdate(dt);
         if (flash) { flash.t -= dt * 1.5; if (flash.t <= 0) flash = null; }
         if (st === "wait") { wait -= dt; if (wait <= 0) st = "play"; }
+        if (mode === "online" && link) hostSend(dt);
         if (st !== "play" && st !== "wait") return;
-        // Клавиатура: стрелки — нижняя бита; WASD — тоже нижняя против бота, верхняя во «Вдвоём»
-        const kb = (m, l, r, u, d) => {
-          const dx = (held.has(r) ? 1 : 0) - (held.has(l) ? 1 : 0), dy = (held.has(d) ? 1 : 0) - (held.has(u) ? 1 : 0);
-          if (!dx && !dy) return;
-          const v = (H * 1.7 * dt) / Math.hypot(dx, dy); // скорость биты с клавиатуры
-          m.t.x = m.x + dx * v; m.t.y = m.y + dy * v;
-        };
-        kb(me, "arrowleft", "arrowright", "arrowup", "arrowdown");
-        if (mode === "duo") kb(op, "a", "d", "w", "s"); else kb(me, "a", "d", "w", "s");
+        kb(me, "arrowleft", "arrowright", "arrowup", "arrowdown", dt);
+        if (mode === "duo") kb(op, "a", "d", "w", "s", dt); else kb(me, "a", "d", "w", "s", dt);
         clampMallet(me, false);
-        if (mode !== "duo") bot(dt); else clampMallet(op, true);
+        if (isBot()) bot(dt); else clampMallet(op, true);
         const steps = 4, h = dt / steps;
         for (let s = 0; s < steps; s++) {
           moveMallet(me, h, H * 6);
-          moveMallet(op, h, mode !== "duo" ? H * BOTS[mode].speed : H * 6);
+          moveMallet(op, h, isBot() ? H * BOTS[mode].speed : H * 6);
           if (st !== "play") continue;
           puck.x += puck.vx * h; puck.y += puck.vy * h;
           if (walls()) return;
@@ -275,11 +352,11 @@
         g.fillStyle = "#ff3df2";
         g.beginPath(); g.arc(puck.x, puck.y, PR() * 0.45, 0, Math.PI * 2); g.fill();
         mallet(me, "#3de0ff");
-        mallet(op, mode !== "duo" ? "#ff3d6e" : "#ffe53d");
+        mallet(op, isBot() ? "#ff3d6e" : "#ffe53d");
       }
 
       function loop(now) {
-        const dt = Math.min(1 / 30, (now - last) / 1000);
+        const dt = Math.max(0, Math.min(1 / 30, (now - last) / 1000)); // первый кадр бывает «из прошлого»
         last = now;
         update(dt);
         draw();
@@ -321,19 +398,25 @@
 
       return {
         start(m) {
+          if (m !== "online" && link) { link.close(); link = null; }
           mode = m;
           sc = [0, 0];
           ctx.score("0:0");
           ptr.clear();
           reset(1);
-          st = "wait"; wait = 0.6; flash = null;
+          st = "wait"; wait = 0.6; flash = null; opGoal = null; sendT = 0;
+          if (m === "online") {
+            if (!link) { st = "idle"; cancelAnimationFrame(raf); draw(); goOnline(); return; }
+            if (link.role === "host") { wait = 1.2; link.send({ t: "new" }); }
+            else { if (!pendingNew) link.send({ t: "again" }); pendingNew = false; st = "net"; }
+          }
           run();
         },
         pause() { cancelAnimationFrame(raf); ptr.clear(); held.clear(); },
         resume() { run(); },
         key(e) { const k = keyName(e); if (!MOVE.includes(k)) return false; held.add(k); return true; },
         resize: fit,
-        destroy() { cancelAnimationFrame(raf); removeEventListener("keyup", onKeyUp); removeEventListener("blur", onBlur); },
+        destroy() { cancelAnimationFrame(raf); if (link) link.close(); removeEventListener("keyup", onKeyUp); removeEventListener("blur", onBlur); },
       };
     },
   });

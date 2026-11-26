@@ -58,7 +58,7 @@
   // Показывает окна «создать / войти», возвращает соединение или null (если отменили)
   function connect(ctx, game) {
     return new Promise((resolve) => {
-      let peer = null, timer = 0;
+      let peer = null, timer = 0, hostTries = 0;
       const cleanup = () => { clearTimeout(timer); if (peer) { try { peer.destroy(); } catch (e) { /* ничего */ } peer = null; } };
       const cancel = () => { cleanup(); resolve(null); ctx.intro(); };
       const fail = (txt) => {
@@ -101,6 +101,7 @@
         });
         peer.on("error", (e) => {
           if (e.type === "unavailable-id") { cleanup(); host(); } // код занят — берём другой
+          else if (peer && hostTries++ < 2) { cleanup(); setTimeout(host, 1000); } // сервер моргнул — пробуем ещё
           else if (peer) fail("Сервер связи не отвечает. Попробуй ещё раз через минуту.");
         });
       }
@@ -128,7 +129,7 @@
         try { await loadLib(); } catch (e) { return fail("Не загрузилась сетевая библиотека. Проверь интернет."); }
         peer = new window.Peer();
         peer.on("open", () => {
-          const conn = peer.connect(peerId(game, code), { reliable: true });
+          const conn = peer.connect(peerId(game, code), { reliable: true, serialization: "json" });
           conn.on("open", () => {
             clearTimeout(timer);
             const p = peer;
