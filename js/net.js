@@ -15,7 +15,21 @@
      TURN — посредник: через него идёт игра, если напрямую нельзя (другая страна,
      мобильный интернет, строгий Wi-Fi). Сюда вставляются данные TURN-сервера,
      например: { urls: ["turn:АДРЕС:80", "turn:АДРЕС:443?transport=tcp"], username: "ЛОГИН", credential: "ПАРОЛЬ" } */
-  const TURN = [];
+  // Посредник Metered (бесплатный тариф, ключ «arcade»; заменить — в кабинете metered.ca → TURN Server → Credentials)
+  const T_USER = "bec7271c1b391454ddd9650e", T_PASS = "WhZiS14sG6Gudh4k";
+  const TURN = [
+    { urls: "stun:stun.relay.metered.ca:80" },
+    {
+      urls: [
+        "turn:global.relay.metered.ca:80",
+        "turn:global.relay.metered.ca:80?transport=tcp",
+        "turn:global.relay.metered.ca:443",
+        "turns:global.relay.metered.ca:443?transport=tcp",
+      ],
+      username: T_USER,
+      credential: T_PASS,
+    },
+  ];
   const ICE = {
     iceServers: [
       { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
@@ -166,5 +180,5 @@
     });
   }
 
-  Arcade.Net = { connect, lib: loadLib, peerId, wrap, newPeer, WAIT, NO_LINK };
+  Arcade.Net = { connect, lib: loadLib, peerId, wrap, newPeer, WAIT, NO_LINK, ICE };
 })();
