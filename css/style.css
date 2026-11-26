@@ -260,6 +260,78 @@ html.in-game .bg .sun { opacity: .08; }
 .tt-board.end .tt-cell:not(.win) { opacity: .4; }
 @keyframes ttPut { from { transform: scale(.5); opacity: 0; } }
 
+/* ---------- Пиксель-ран ---------- */
+.pr-hud {
+  display: flex; align-items: center; gap: 12px; max-width: 100%; height: 30px; padding: 0 4px;
+  font-weight: 900; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pr-hud .pr-lvl { color: var(--c); font-family: var(--head); font-weight: 400; }
+.pr-mus { margin-left: auto; width: 34px; height: 30px; border-radius: 9px; background: rgba(255, 255, 255, .08); font-size: 16px; }
+.pr-mus.off { opacity: .55; }
+.pr-cvs { border-radius: 10px; box-shadow: 0 0 0 1px var(--line), 0 0 34px -10px var(--c); image-rendering: pixelated; touch-action: none; }
+.pr-pad { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 520px; }
+.pr-lr { display: flex; gap: 10px; }
+.pr-pad .kbtn { width: 76px; height: 66px; font-size: 26px; }
+.pr-pad .pr-jump { width: 96px; height: 76px; border-radius: 50%; font-size: 30px; }
+
+/* ---------- Разбивашка, Ночной забег, Аэрохоккей ---------- */
+.bo-cvs, .rn-cvs { border-radius: 14px; touch-action: none; background: linear-gradient(#0d0420, #1e0838 75%, #2a0c3e); box-shadow: 0 0 0 1px var(--line), 0 0 34px -10px var(--c); }
+.bo-cvs { cursor: none; }
+.hk-cvs { touch-action: none; border-radius: 20px; }
+.rn-pad { display: flex; justify-content: space-between; width: 100%; max-width: 520px; }
+.rn-pad .kbtn { width: 84px; height: 64px; font-size: 26px; }
+.rn-pad .rn-jump { width: 120px; }
+
+/* ---------- Кристаллы ---------- */
+.m3-info { font-weight: 900; font-size: 14px; letter-spacing: .08em; color: var(--mute); }
+.m3-info b { color: var(--ink); font-size: 20px; margin-left: 4px; }
+.m3-board { position: relative; overflow: hidden; border-radius: 14px; background: rgba(10, 5, 22, .65); box-shadow: 0 0 0 1px var(--line), 0 0 34px -10px var(--c); touch-action: none; }
+.m3-gem { position: absolute; left: 0; top: 0; width: var(--cs); height: var(--cs); padding: 4px; transition: transform .19s ease-in; will-change: transform; }
+.m3-gem span {
+  width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px;
+  font-size: calc(var(--cs) * .48); line-height: 1; color: var(--g);
+  background: color-mix(in srgb, var(--g) 16%, #120a22);
+  box-shadow: inset 0 0 0 2px var(--g), 0 0 12px -3px var(--g); text-shadow: 0 0 10px var(--g);
+  transition: transform .15s;
+}
+.m3-gem.sel span { transform: scale(1.12); box-shadow: inset 0 0 0 3px #fff, 0 0 20px var(--g); }
+.m3-gem.gone span { animation: m3gone .23s both; }
+@keyframes m3gone { 50% { transform: scale(1.25); background: #fff; } 100% { transform: scale(0); opacity: 0; } }
+
+/* ---------- Слова ---------- */
+.wd-grid { display: flex; flex-direction: column; gap: 6px; }
+.wd-row { display: flex; gap: 6px; }
+.wd-row.shake { animation: wdShake .35s; }
+@keyframes wdShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.wd-tile {
+  width: var(--ts); height: var(--ts); display: grid; place-items: center; border-radius: 8px;
+  font: 400 calc(var(--ts) * .5)/1 var(--head); text-transform: uppercase;
+  background: rgba(10, 5, 22, .65); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12);
+}
+.wd-tile.fill { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45); }
+.wd-tile.pop { animation: wdPop .12s; }
+@keyframes wdPop { 50% { transform: scale(1.1); } }
+.wd-tile.flip { animation: wdFlip .45s both; }
+@keyframes wdFlip { 0% { transform: rotateX(0); } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+.wd-tile.ok, .wd-key.ok { background: #1fa35c; box-shadow: 0 0 14px -3px #3dff9c; color: #fff; }
+.wd-tile.in, .wd-key.in { background: #c79a00; box-shadow: 0 0 14px -3px #ffe53d; color: #fff; }
+.wd-tile.no, .wd-key.no { background: #2a2338; box-shadow: none; color: #8a7fa6; }
+.wd-tile.flip.ok, .wd-tile.flip.in, .wd-tile.flip.no { transition: background 0s .22s; }
+.wd-toast {
+  position: absolute; top: 10px; left: 50%; transform: translate(-50%, -10px); opacity: 0; pointer-events: none;
+  padding: 8px 14px; border-radius: 10px; background: #fff; color: #0b0614; font-weight: 900; transition: opacity .2s, transform .2s;
+}
+.wd-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.wd-ans { color: var(--c); font-family: var(--head); font-weight: 400; letter-spacing: .08em; }
+.wd-kb { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 560px; }
+.wd-krow { display: flex; gap: 4px; justify-content: center; }
+.wd-key {
+  flex: 1; max-width: 44px; height: 50px; border-radius: 8px; font-weight: 900; font-size: 17px; text-transform: uppercase;
+  background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px var(--line);
+}
+.wd-key.wide { flex: 1.6; max-width: 66px; font-size: 20px; background: color-mix(in srgb, var(--c) 30%, transparent); }
+.wd-key:active { transform: scale(.94); }
+
 /* Тем, кому анимации мешают, — убираем только фоновые (игровые остаются) */
 @media (prefers-reduced-motion: reduce) {
   .bg .grid, .logo, .card { animation: none; }

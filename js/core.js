@@ -61,6 +61,8 @@
     return {
       play(n) { try { fx[n] && fx[n](); } catch (e) { /* звук — не главное */ } },
       get on() { return on; },
+      // Для фоновой музыки в играх: AudioContext, если звук включён
+      audio() { return on ? ctx() : null; },
       toggle() { on = !on; store.set("sound", on); if (on) ctx(); return on; },
       unlock() { if (on) ctx(); },
     };
@@ -371,13 +373,17 @@
       }
       return;
     }
-    if (/^[pPзЗ]$/.test(e.key)) { setPause(true); return; }
+    // Сначала клавишу получает игра (в «Словах» буква «з» — это буква, а не пауза)
     if (cur.running && !cur.paused && cur.inst.key && cur.inst.key(e)) { e.preventDefault(); return; }
+    if (/^[pPзЗ]$/.test(e.key)) { setPause(true); return; }
     if (e.key === " " && cur.running) { e.preventDefault(); setPause(true); }
   });
 
   /* ---------- Запуск ---------- */
   addEventListener("DOMContentLoaded", () => {
+    const n = defs.length;
+    const word = n % 10 === 1 && n % 100 !== 11 ? "игра" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "игры" : "игр";
+    $(".tag").textContent = `${n} ${word} · рекорды сохраняются · залипай с телефона`;
     renderCards();
     route();
   });
