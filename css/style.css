@@ -67,6 +67,8 @@ html.in-game .bg .sun { opacity: .08; }
 }
 .card:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; }
 .card:first-child .c-emoji { font-size: 52px; }
+/* Если последняя карточка осталась одна в ряду — растягиваем её */
+.card:last-child:nth-child(even) { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; }
 .card:active { transform: scale(.97); }
 @media (hover: hover) {
   .card:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 2px var(--c), 0 0 32px -4px var(--c); }
@@ -132,11 +134,14 @@ html.in-game .bg .sun { opacity: .08; }
 }
 .g-controls:empty { display: none; }
 .g-msg {
-  position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 16px; overflow-y: auto;
   background: rgba(7, 4, 15, .76); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   animation: fadeIn .2s both;
 }
-.m-box { width: min(340px, 100%); text-align: center; animation: popIn .3s cubic-bezier(.2, 1.4, .4, 1) both; }
+.m-btns.many { display: grid; grid-template-columns: 1fr 1fr; }
+.m-btns.many .btn { font-size: 16px; padding: 10px 8px; }
+.m-btns.many .btn.ghost { grid-column: 1 / -1; }
+.m-box { margin: auto; width: min(340px, 100%); text-align: center; animation: popIn .3s cubic-bezier(.2, 1.4, .4, 1) both; }
 .m-box h2 { margin: 0 0 10px; font: 400 30px/1.15 var(--head); color: var(--c); text-shadow: 0 0 18px color-mix(in srgb, var(--c) 70%, transparent); }
 .m-box p { margin: 0 0 6px; color: var(--mute); font-size: 16px; }
 .m-box .m-score { margin-top: 10px; font-size: 24px; color: var(--ink); font-weight: 900; }
@@ -147,6 +152,58 @@ html.in-game .bg .sun { opacity: .08; }
 
 /* Кнопки управления видны только на сенсорных экранах */
 @media (pointer: fine) { .touch-only { display: none !important; } }
+@media not (pointer: fine) { .pc-only { display: none !important; } }
+
+/* ---------- Плеер ---------- */
+.player {
+  position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 30;
+  width: min(748px, calc(100% - 24px)); margin: calc(10px + env(safe-area-inset-top)) auto 0;
+  border-radius: 16px; overflow: hidden;
+  background: rgba(20, 10, 40, .82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 61, 242, .45), 0 6px 24px -8px rgba(255, 61, 242, .6);
+}
+.player.playing { box-shadow: inset 0 0 0 1.5px #ff3df2, 0 0 26px -4px #ff3df2; }
+.pl-row { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+.pl-btn { flex: none; width: 38px; height: 38px; border-radius: 11px; font-size: 17px; display: grid; place-items: center; }
+.pl-btn:active { transform: scale(.9); }
+.pl-play { background: #ff3df2; color: #0b0614; font-size: 18px; box-shadow: 0 0 14px -2px #ff3df2; }
+.pl-more.on { background: rgba(255, 255, 255, .12); }
+.pl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 0 6px; text-align: left; line-height: 1.2; }
+.pl-info b, .pl-info small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-info b { font-size: 15px; font-weight: 900; }
+.pl-info small { font-size: 12.5px; color: var(--mute); font-weight: 800; }
+.pl-vol { width: 90px; accent-color: #ff3df2; }
+.pl-prog { height: 4px; background: rgba(255, 255, 255, .08); cursor: pointer; }
+.pl-prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff3df2, #3de0ff); }
+.pl-menu { max-height: min(56vh, 420px); overflow-y: auto; padding: 6px 8px 10px; border-top: 1px solid var(--line); }
+.pl-tracks { list-style: none; margin: 0; padding: 0; }
+.pl-tracks li { display: flex; align-items: center; border-radius: 10px; }
+.pl-tracks li.cur { background: rgba(255, 61, 242, .16); }
+.pl-pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto; column-gap: 6px; padding: 7px 6px; text-align: left; }
+.pl-pick span { grid-row: 1 / 3; align-self: center; text-align: center; color: var(--mute); font-weight: 900; }
+.pl-pick b, .pl-pick small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pick small { color: var(--mute); font-size: 12.5px; }
+.pl-del { flex: none; width: 34px; height: 34px; border-radius: 9px; color: var(--mute); }
+.pl-add {
+  display: block; margin-top: 8px; padding: 11px; border-radius: 12px; text-align: center; cursor: pointer; font-weight: 900;
+  background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .2);
+}
+.pl-note { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--mute); }
+/* В игре плеер выпадает сверху по кнопке 🎵 */
+html.in-game .player { position: fixed; left: 50%; top: calc(60px + env(safe-area-inset-top)); margin: 0; transform: translateX(-50%); display: none; }
+html.in-game.pl-open .player { display: block; animation: fadeIn .15s both; }
+.g-mus.on { background: rgba(255, 61, 242, .3); }
+@media (max-width: 400px) { html.in-game .g-title { display: none; } html.in-game .bar .chip:first-of-type { margin-left: auto; } }
+/* Подсказки */
+.g-keys { text-align: center; color: var(--mute); font-size: 13px; font-weight: 800; padding: 0 12px 10px; }
+.m-keys, .m-tip { font-size: 14px; margin: 0 0 12px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--ink); text-align: left; }
+.m-tip { background: rgba(255, 229, 61, .1); }
+kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, .14); box-shadow: 0 2px 0 rgba(0, 0, 0, .5); font: 800 12px/18px Nunito, sans-serif; text-align: center; color: #fff; }
+.hint-pulse { animation: hintPulse .6s 3 ease-in-out; }
+@keyframes hintPulse { 50% { filter: brightness(2) drop-shadow(0 0 10px #fff); } }
+.kb-cur { outline: 3px solid #fff !important; outline-offset: -2px; z-index: 2; box-shadow: 0 0 14px #fff !important; }
+.hint-btn { height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 900; background: rgba(255, 229, 61, .14); box-shadow: inset 0 0 0 1.5px rgba(255, 229, 61, .55); }
+.hint-btn:disabled { opacity: .4; }
 
 .confetti { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
 
@@ -332,7 +389,69 @@ html.in-game .bg .sun { opacity: .08; }
 .wd-key.wide { flex: 1.6; max-width: 66px; font-size: 20px; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .wd-key:active { transform: scale(.94); }
 
+/* ---------- Раскраска ---------- */
+.pt-cvs { border-radius: 10px; touch-action: none; box-shadow: 0 0 0 1px var(--line), 0 0 34px -10px var(--c); cursor: crosshair; }
+.pt-pal { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; }
+.pt-sw {
+  width: 46px; height: 46px; border-radius: 50%; background: var(--k); font-weight: 900; font-size: 17px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 0 2px 8px rgba(0, 0, 0, .4); transition: transform .12s;
+}
+.pt-sw.on { transform: scale(1.14); box-shadow: 0 0 0 3px #fff, 0 0 18px var(--k); }
+.pt-sw.ok { opacity: .55; }
+
 /* Тем, кому анимации мешают, — убираем только фоновые (игровые остаются) */
 @media (prefers-reduced-motion: reduce) {
   .bg .grid, .logo, .card { animation: none; }
 }
+
+/* ---------- Подсказки внутри игр ---------- */
+.bb-cell.bad { background: #ff3d6e !important; opacity: .55; }
+.wd-hintrow { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; }
+.wd-hintrow .hint-btn { height: 36px; font-size: 14px; }
+.wd-mask { font: 400 18px/1 var(--head); letter-spacing: .12em; color: #ffe53d; }
+.g-controls .hint-btn { flex: none; }
+
+/* ---------- Четыре в ряд ---------- */
+.c4-board {
+  position: relative; display: grid; grid-template-columns: repeat(7, var(--cs)); gap: 0; padding: 6px; margin-top: calc(var(--cs) * .9);
+  border-radius: 16px; background: #1d2a8a; box-shadow: inset 0 0 0 2px #3d7bff, 0 0 30px -8px #3d7bff; cursor: pointer; touch-action: manipulation;
+}
+.c4-cell { position: relative; width: var(--cs); height: var(--cs); }
+.c4-cell::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: #07040f; box-shadow: inset 0 3px 6px rgba(0, 0, 0, .7); }
+.c4-disc, .c4-ghost::after {
+  position: absolute; inset: 9%; border-radius: 50%; z-index: 1;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .55), transparent 40%), var(--d);
+  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, .35), 0 0 12px var(--d);
+}
+.c4-disc.x, .c4-ghost.x, .c4-dot.x { --d: #3de0ff; }
+.c4-disc.o, .c4-ghost.o, .c4-dot.o { --d: #ff3df2; }
+.c4-disc { animation: c4drop calc(.06s * var(--n) + .12s) cubic-bezier(.5, 0, 1, 1); }
+@keyframes c4drop { from { transform: translateY(calc(var(--n) * -100% - 120%)); } }
+.c4-cell.win .c4-disc { animation: c4win .5s ease-in-out infinite alternate; }
+@keyframes c4win { to { transform: scale(.78); filter: brightness(1.6); } }
+.c4-ghost { position: absolute; top: calc(var(--cs) * -.95); left: calc(6px + var(--col) * var(--cs)); width: var(--cs); height: var(--cs); transition: left .1s; opacity: .7; pointer-events: none; }
+.c4-ghost::after { content: ""; }
+.c4-dot { display: inline-block; width: 20px; height: 20px; border-radius: 50%; vertical-align: -3px; background: var(--d); box-shadow: 0 0 10px var(--d); }
+
+/* ---------- Шарики ---------- */
+.so-box { display: grid; grid-template-columns: repeat(var(--per), auto); gap: 18px 14px; justify-content: center; align-content: center; }
+.so-tube {
+  display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; padding: 6px 5px 7px;
+  width: calc(var(--bs) + 12px); height: calc(var(--bs) * 4 + 9px + 13px + var(--bs) * .6);
+  border-radius: 6px 6px calc(var(--bs) / 2 + 6px) calc(var(--bs) / 2 + 6px);
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .28); transition: box-shadow .15s, transform .15s;
+}
+.so-tube.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 18px rgba(255, 255, 255, .5); transform: translateY(-4px); }
+.so-tube.full { box-shadow: inset 0 0 0 2px #3dff9c, 0 0 18px -2px #3dff9c; }
+.so-tube.shake { animation: wdShake .35s; }
+.so-ball {
+  flex: none; width: var(--bs); height: var(--bs); border-radius: 50%; transition: transform .15s;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .7), transparent 42%), var(--k); box-shadow: 0 0 10px -2px var(--k);
+}
+.so-ball.up { transform: translateY(calc(var(--bs) * -1.15)); }
+
+/* ---------- Канвас-игры ---------- */
+.tw-cvs, .fr-cvs, .sp-cvs { border-radius: 14px; touch-action: none; box-shadow: 0 0 0 1px var(--line), 0 0 34px -10px var(--c); }
+.tw-cvs { cursor: pointer; }
+.fr-cvs { cursor: crosshair; }
+.so-undo, .so-reset { width: 52px !important; height: 44px !important; font-size: 22px; border-radius: 12px; }

@@ -5,7 +5,14 @@
 Arcade.add({
   id: "jump", name: "Прыгалка", emoji: "🛸", color: "#ff9a3d", scoreIcon: "⭐", realtime: true,
   desc: "Тапай и пролетай между столбами",
-  how: "Тапни по экрану (или пробел), чтобы подлететь. Пролетай в просветы между неоновыми столбами. Чем дальше — тем быстрее.",
+  how: "Тапни по экрану, чтобы подлететь. Пролетай в просветы между неоновыми столбами. Чем дальше — тем быстрее.",
+  modes: [
+    { id: "easy", label: "Легко", sub: "широкие просветы" },
+    { id: "", label: "Нормально", sub: "классика" },
+    { id: "hard", label: "Хардкор", sub: "узко и быстро" },
+  ],
+  keys: "<kbd>Пробел</kbd>, <kbd>↑</kbd> или клик — подлететь · <kbd>P</kbd> — пауза",
+  tips: ["Тапай коротко и ритмично — не зажимай.", "Держись ближе к середине просвета, а не к краю.", "Смотри на следующий столб заранее."],
 
   create(ctx) {
     const cvs = document.createElement("canvas");
@@ -20,8 +27,11 @@ Arcade.add({
     const GRAV = 2.5, FLAP = -0.68, MAXV = 1.15; // в долях H в секунду
     const groundY = () => H - H * 0.07;
     const pw = () => Math.max(50, H * 0.085);
-    const gapH = () => H * Math.max(0.215, 0.285 - score * 0.0035);
-    const speed = () => H * Math.min(0.5, 0.34 + score * 0.005);
+    // Сложность: ширина просвета и скорость
+    const DIFF = { easy: { gap: 1.2, sp: 0.85 }, "": { gap: 1, sp: 1 }, hard: { gap: 0.88, sp: 1.18 } };
+    const D = () => DIFF[ctx.mode] || DIFF[""];
+    const gapH = () => H * D().gap * Math.max(0.215, 0.285 - score * 0.0035);
+    const speed = () => H * D().sp * Math.min(0.5, 0.34 + score * 0.005);
     const spacing = () => Math.max(W * 0.6, H * 0.42);
 
     function fit() {

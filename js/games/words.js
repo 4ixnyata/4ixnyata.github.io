@@ -43,6 +43,8 @@
     id: "words", name: "Слова", emoji: "🔤", color: "#b6ff3d", scoreIcon: "🔥", noBest: true,
     desc: "Угадай слово из 5 букв",
     how: "Угадай слово из 5 букв за 6 попыток. 🟩 — буква на своём месте, 🟨 — есть в слове, но в другом месте, ⬛ — такой буквы нет. Ё пиши как Е.",
+    keys: "Печатай буквами (можно и в английской раскладке) · <kbd>Enter</kbd> — проверить · <kbd>Backspace</kbd> — стереть · <kbd>?</kbd> — подсказка",
+    tips: ["Начни со слова с разными частыми буквами: О, А, Е, Р, Т, Н, К.", "Жёлтую букву переставляй на другое место в следующей попытке.", "Не используй буквы, которые стали тёмными.", "Есть 2 подсказки на слово — кнопка 💡 откроет букву."],
     cardInfo(store) {
       const s = store.get("words-stat", null);
       return s && s.played ? `побед ${s.won} из ${s.played} · серия ${s.streak}` : "ещё не играл";
@@ -56,7 +58,33 @@
       ctx.root.append(gridEl, toast);
       const kb = document.createElement("div");
       kb.className = "wd-kb";
-      ctx.controls.append(kb);
+      // Подсказка: открывает одну букву на её месте (2 раза за слово)
+      const hintRow = document.createElement("div");
+      hintRow.className = "wd-hintrow";
+      hintRow.innerHTML = `<button class="hint-btn wd-hint" type="button">💡 Подсказка <b>2</b></button><span class="wd-mask"></span>`;
+      ctx.controls.append(hintRow, kb);
+      const hintBtn = hintRow.querySelector(".wd-hint"), maskEl = hintRow.querySelector(".wd-mask");
+      let hintsLeft = 2, shown = [];
+      function hint() {
+        if (done || !ctx.running || !hintsLeft) return;
+        // Позиции, которые ещё не угаданы зелёным и не открыты подсказкой
+        const known = new Set(shown);
+        for (let r = 0; r < row; r++) for (let c = 0; c < 5; c++) if (tiles[r][c].classList.contains("ok")) known.add(c);
+        const free = [0, 1, 2, 3, 4].filter((c) => !known.has(c));
+        if (!free.length) { say("Все буквы уже известны!"); return; }
+        const c = free[(Math.random() * free.length) | 0];
+        shown.push(c);
+        hintsLeft--;
+        renderHint();
+        say(`Буква №${c + 1} — ${ans[c].toUpperCase()}`);
+        ctx.sfx("flag");
+      }
+      function renderHint() {
+        hintBtn.querySelector("b").textContent = hintsLeft;
+        hintBtn.disabled = !hintsLeft;
+        maskEl.textContent = shown.length ? [0, 1, 2, 3, 4].map((c) => (shown.includes(c) ? ans[c].toUpperCase() : "_")).join(" ") : "";
+      }
+      hintBtn.addEventListener("click", hint);
 
       const tiles = [];
       for (let r = 0; r < 6; r++) {
@@ -174,6 +202,7 @@
           do ans = WORDS[(Math.random() * WORDS.length) | 0]; while (ans === prev && WORDS.length > 1);
           ctx.store.set("words-last", ans);
           row = 0; cur = ""; done = false; keyState = {};
+          hintsLeft = 2; shown = []; renderHint();
           tiles.flat().forEach((t) => { t.className = "wd-tile"; t.textContent = ""; });
           Object.values(keyEls).forEach((b) => { b.className = "wd-key"; });
           ctx.score(stat.streak);
@@ -181,6 +210,7 @@
         key(e) {
           if (e.key === "Enter") { input("enter"); return true; }
           if (e.key === "Backspace") { input("back"); return true; }
+          if (e.key === "?") { hint(); return true; }
           let k = e.key.toLowerCase();
           if (k === "ё") k = "е";
           if (LAT[k]) k = LAT[k];

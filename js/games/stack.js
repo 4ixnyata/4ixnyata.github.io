@@ -21,7 +21,14 @@
   Arcade.add({
     id: "stack", name: "Стопка", emoji: "🧱", color: "#a855ff", scoreIcon: "⭐", realtime: true,
     desc: "Падающие фигуры: собирай ряды",
-    how: "Тап по полю — повернуть. Веди пальцем влево-вправо — сдвинуть. Резкий свайп вниз — сбросить. Или кнопки снизу. На компе: стрелки и пробел.",
+    how: "Тап по полю — повернуть. Веди пальцем влево-вправо — сдвинуть. Резкий свайп вниз — сбросить. Или кнопки снизу.",
+    modes: [
+      { id: "easy", label: "Легко", sub: "падают медленно" },
+      { id: "", label: "Нормально", sub: "с 1-го уровня" },
+      { id: "hard", label: "Хардкор", sub: "сразу 6-й уровень" },
+    ],
+    keys: "<kbd>←</kbd><kbd>→</kbd> — сдвиг · <kbd>↑</kbd> — поворот · <kbd>↓</kbd> — быстрее · <kbd>Пробел</kbd> — сбросить · <kbd>P</kbd> — пауза",
+    tips: ["Оставляй один колодец сбоку для палки I — 4 линии сразу дают больше всего очков.", "Смотри на фигуру «ДАЛЬШЕ» и планируй заранее.", "Держи поверхность ровной, без дыр."],
 
     create(ctx) {
       const info = document.createElement("div");
@@ -141,7 +148,7 @@
         if (n) {
           lines += n;
           score += LINE_PTS[n] * level;
-          const lv = 1 + Math.floor(lines / 10);
+          const lv = (START[ctx.mode] || 1) + Math.floor(lines / 10);
           if (lv > level) { level = lv; ctx.sfx("win"); } else ctx.sfx("clear");
           ctx.vibe(n >= 4 ? [30, 40, 30] : 25);
           lvlEl.textContent = level;
@@ -160,7 +167,10 @@
       }
 
       /* ---------- Цикл падения ---------- */
-      const interval = () => Math.max(70, 800 * Math.pow(0.84, level - 1));
+      // Сложность: «Легко» — падает медленнее, «Хардкор» — сразу с 6-го уровня
+      const SLOW = { easy: 1.45, "": 1, hard: 1 };
+      const START = { easy: 1, "": 1, hard: 6 };
+      const interval = () => Math.max(70, 800 * (SLOW[ctx.mode] || 1) * Math.pow(0.84, level - 1));
       function loop(now) {
         acc += Math.min(100, now - last);
         last = now;
@@ -303,8 +313,8 @@
         start() {
           cancelAnimationFrame(raf);
           board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
-          bag = []; score = 0; lines = 0; level = 1; acc = 0;
-          lvlEl.textContent = 1; linesEl.textContent = 0;
+          bag = []; score = 0; lines = 0; level = START[ctx.mode] || 1; acc = 0;
+          lvlEl.textContent = level; linesEl.textContent = 0;
           ctx.score(0);
           alive = true;
           next = fromBag();

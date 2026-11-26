@@ -7,6 +7,18 @@
 (() => {
   const T = 16, H = 15;
   const SOLID = new Set(["#", "B", "?", "S", "u"]);
+  // Прыжок: скорость вверх и гравитация (выше прыжок — легче допрыгнуть)
+  const JUMP = 8.6, GRAV = 0.42;
+  // У каждого мира свои цвета
+  const THEMES = [
+    { sky: ["#0d0420", "#2a0c4e", "#4a1250"], far: "#2c0f55", near: "#3e1468", edge: "#ff3df2", top: "#3dff9c", topD: "#14a35c", ground: "#24104a", dot: "#3a1a6e", sun: "#ff3df2" },
+    { sky: ["#020a1e", "#0c2a4e", "#1a3a6a"], far: "#0f2a55", near: "#163a70", edge: "#3de0ff", top: "#3de0ff", topD: "#1a6a8a", ground: "#10204a", dot: "#1a3060", sun: "#3de0ff" },
+    { sky: ["#1a0408", "#4a0c1e", "#6a1a20"], far: "#3a0c1e", near: "#55122a", edge: "#ff3d6e", top: "#ff9a3d", topD: "#a04a10", ground: "#2a0c14", dot: "#4a1420", sun: "#ff9a3d" },
+    { sky: ["#04140e", "#0c3a2a", "#145040"], far: "#0c3020", near: "#124a30", edge: "#3dff9c", top: "#b6ff3d", topD: "#5a9a10", ground: "#0c2418", dot: "#164030", sun: "#b6ff3d" },
+    { sky: ["#0a0a12", "#1e1e30", "#2a2a40"], far: "#1a1a2a", near: "#26263a", edge: "#a855ff", top: "#a855ff", topD: "#5a2a9a", ground: "#18142a", dot: "#2a2440", sun: "#a855ff" },
+    { sky: ["#1a0000", "#3a0410", "#5a0a10"], far: "#2a0408", near: "#3a0810", edge: "#ff3d6e", top: "#ff3d6e", topD: "#8a1020", ground: "#1e0610", dot: "#3a0c18", sun: "#ffe53d" },
+  ];
+  const NAMES = ["разминка", "над пропастью", "шипастая тропа", "летучие жуки", "крепость", "логово короля жуков"];
 
   /* ---------- Пиксельные спрайты: строки → маленький canvas ---------- */
   function sprite(rows, pal) {
@@ -66,7 +78,7 @@
   function build(fn) {
     let W = 0;
     const g = [], enemies = [], movers = [];
-    let flagX = 0;
+    let flagX = 0, boss = null;
     const api = {
       W(n) { W = n; for (let y = 0; y < H; y++) g[y] = Array(n).fill("."); },
       ground(a, b, top = 13) { for (let x = a; x <= b; x++) for (let y = top; y < H; y++) g[y][x] = "#"; },
@@ -76,12 +88,17 @@
       stairs(x, h, down = false) { for (let i = 0; i < h; i++) { const hh = down ? h - i : i + 1; for (let k = 0; k < hh; k++) g[12 - k][x + i] = "#"; } },
       spikes(x, n, y = 12) { for (let i = 0; i < n; i++) g[y][x + i] = "^"; },
       enemy(x, y = 12) { enemies.push({ x: x * T + 1, y: (y + 1) * T - 8 }); },
+      // Летучий жук: висит на высоте y и плавает вверх-вниз на amp клеток
+      flyer(x, y, amp = 2) { enemies.push({ x: x * T + 1, y: y * T + 4, fly: true, amp }); },
+      boss(x) { boss = { x: x * T, y: 13 * T - 24 }; },
+      // Решётка: твёрдая, пока жив босс
+      gate(x) { for (let y = 3; y <= 12; y++) g[y][x] = "G"; },
       mover(x, y, len, range, speed = 0.6) { movers.push({ x0: x * T, y: y * T, w: len * T, range: range * T, speed }); },
       check(x) { g[12][x] = "C"; },
       flag(x) { flagX = x; for (let y = 3; y <= 12; y++) g[y][x] = "F"; },
     };
     fn(api);
-    return { W, g, enemies, movers, flagX };
+    return { W, g, enemies, movers, flagX, boss };
   }
 
   const LEVELS = [
@@ -171,6 +188,81 @@
       L.stairs(147, 4);
       L.flag(159);
     },
+    // Мир 4: летучие жуки над ямами
+    (L) => {
+      L.W(150);
+      L.ground(0, 20);
+      L.coins(5, 10, 3); L.row(9, 9, 3, "?");
+      L.flyer(15, 8, 2);
+      L.coins(21, 8, 4); L.flyer(22, 9, 2);
+      L.ground(25, 45);
+      L.enemy(30); L.enemy(34);
+      L.row(37, 9, 1, "S");
+      L.flyer(41, 9, 2);
+      L.mover(46, 11, 2, 2);
+      L.ground(50, 75);
+      L.check(52);
+      L.row(56, 9, 4, "B"); L.coins(56, 6, 4);
+      L.flyer(62, 8, 3); L.flyer(66, 10, 2); L.enemy(70);
+      L.flyer(77, 8, 2); L.coins(76, 10, 4);
+      L.ground(80, 105);
+      L.stairs(84, 3); L.stairs(87, 3, true);
+      L.enemy(92); L.flyer(96, 9, 2); L.row(99, 9, 2, "?");
+      L.coins(106, 8, 4);
+      L.ground(110, 149);
+      L.check(112);
+      L.enemy(115); L.flyer(118, 8, 3); L.enemy(122);
+      L.col(126, 10, 3); L.flyer(130, 7, 2);
+      L.stairs(134, 4);
+      L.flag(144);
+    },
+    // Мир 5: крепость — низкие потолки, шипы и платформы
+    (L) => {
+      L.W(160);
+      L.ground(0, 22);
+      L.row(8, 8, 10, "B");
+      L.enemy(12); L.enemy(15);
+      L.spikes(19, 2);
+      L.mover(23, 10, 2, 2, 0.7);
+      L.ground(27, 50);
+      L.row(30, 9, 1, "S");
+      L.row(32, 10, 5, "B"); L.spikes(33, 3); L.enemy(34, 9);
+      L.flyer(40, 8, 2);
+      L.col(44, 10, 3); L.spikes(45, 2); L.col(47, 10, 3);
+      L.check(49);
+      L.mover(51, 9, 2, 2, 0.8);
+      L.ground(55, 80);
+      L.row(58, 8, 12, "B");
+      L.enemy(61); L.enemy(65);
+      L.spikes(71, 2);
+      L.row(74, 9, 1, "?");
+      L.flyer(78, 9, 2);
+      L.coins(81, 8, 4); L.flyer(83, 10, 2);
+      L.ground(85, 110);
+      L.stairs(88, 4); L.spikes(92, 3); L.stairs(95, 4, true);
+      L.enemy(102); L.enemy(105);
+      L.row(107, 9, 2, "?");
+      L.mover(111, 10, 2, 2, 0.9);
+      L.ground(115, 159);
+      L.check(117);
+      L.flyer(121, 8, 3); L.enemy(124);
+      L.spikes(127, 2); L.enemy(131);
+      L.col(135, 10, 3); L.spikes(136, 3); L.col(139, 10, 3);
+      L.row(143, 9, 1, "S");
+      L.stairs(147, 4);
+      L.flag(154);
+    },
+    // Мир 6: логово Короля жуков. Решётка к флагу откроется, когда босс побеждён
+    (L) => {
+      L.W(72);
+      L.ground(0, 71);
+      L.coins(3, 10, 3); L.row(7, 9, 1, "S"); L.row(8, 9, 1, "?");
+      L.row(20, 9, 3, "B"); L.row(42, 9, 3, "B");
+      L.coins(20, 7, 3); L.coins(42, 7, 3);
+      L.boss(38);
+      L.gate(56);
+      L.flag(64);
+    },
   ];
 
   /* ---------- Фоновая мелодия: своя, 8-бит, по кругу ---------- */
@@ -188,7 +280,7 @@
     }
     function tick() {
       const a = Arcade.Sound.audio();
-      if (!a || !out) return stop();
+      if (!a || !out || Arcade.Music.playing) return stop(); // играет плеер — 8-бит молчит
       while (next < a.currentTime + 0.3) {
         if (MEL[i]) note(a, MEL[i], next, STEP * 0.9, "square", 0.035);
         if (i % 2 === 0) note(a, BASS[(i >> 2) % BASS.length], next, STEP * 1.6, "triangle", 0.09);
@@ -199,7 +291,7 @@
     }
     function start() {
       const a = Arcade.Sound.audio();
-      if (!a) return;
+      if (!a || Arcade.Music.playing) return;
       stop();
       out = a.createGain(); out.gain.value = 1; out.connect(a.destination);
       next = a.currentTime + 0.05; i = 0;
@@ -212,8 +304,17 @@
 
   Arcade.add({
     id: "pixelrun", name: "Пиксель-ран", emoji: "🐸", color: "#3dff9c", scoreIcon: "⭐", realtime: true,
-    desc: "Пиксельный платформер: 3 уровня",
-    how: "Беги к флагу! ◀ ▶ — бег, ⤒ — прыжок (держи — выше). Прыгай на жуков сверху, бей блоки «?» головой, обходи шипы. 3 жизни. На компе: стрелки и пробел.",
+    desc: "Платформер: 6 миров и босс",
+    // Кнопки в начале: «с начала» и «продолжить» с самого дальнего открытого мира
+    get modes() {
+      const n = Math.min(LEVELS.length, Arcade.store.get("pr-reached", 1));
+      const m = [{ id: "", label: "Играть с начала", sub: "мир 1" }];
+      if (n > 1) m.push({ id: "cont", label: `Продолжить с мира ${n}`, sub: NAMES[n - 1] });
+      return m;
+    },
+    how: "Беги к флагу! ◀ ▶ — бег, ⤒ — прыжок (держи — выше). Прыгай на жуков сверху, бей блоки «?» головой, обходи шипы. В конце — Король жуков: прыгни ему на голову 5 раз.",
+    keys: "<kbd>←</kbd><kbd>→</kbd> или <kbd>A</kbd><kbd>D</kbd> — бег · <kbd>Пробел</kbd>/<kbd>↑</kbd> — прыжок (держи — выше) · <kbd>M</kbd> — 8-бит музыка · <kbd>P</kbd> — пауза",
+    tips: ["Держи прыжок дольше — лягушка прыгнет выше.", "Можно прыгнуть чуть позже края платформы — есть маленькая фора.", "Синий кристалл даёт щит: один удар не страшен.", "Король жуков после каждого удара бегает быстрее — прыгай, когда он развернётся.", "Флаг посередине уровня — это чекпоинт."],
 
     create(ctx) {
       const hud = document.createElement("div");
@@ -250,6 +351,8 @@
       let raf = 0, last = 0, acc = 0;
       let ps = 2, viewW = 200, dpr = 1;
       let mountains = [], stars = [];
+      let boss = null, bossDead = false;
+      const TH = () => THEMES[lvl % THEMES.length];
 
       function hudLives() { livesEl.textContent = "❤️".repeat(Math.max(0, lives)) + (shield ? " 🛡️" : ""); }
       function hudAll() { hudLives(); coinsEl.textContent = coins; timeEl.textContent = timeLeft; lvlEl.textContent = "Мир " + (lvl + 1); ctx.score(score); }
@@ -271,10 +374,12 @@
 
       function loadLevel(n, keepCheckpoint) {
         lvl = n;
+        if (n + 1 > ctx.store.get("pr-reached", 1)) ctx.store.set("pr-reached", n + 1); // запоминаем, докуда дошли
         L = build(LEVELS[n]);
         grid = L.g.map((r) => r.slice());
         LW = L.W;
         if (!keepCheckpoint) checkpoint = { x: 2 * T, y: 13 * T - 13 };
+        bossDead = false;
         resetActors();
         timeLeft = 300;
         banner = 100;
@@ -290,7 +395,9 @@
         hudAll();
       }
       function resetActors() {
-        enemies = L.enemies.map((e) => ({ x: e.x, y: e.y, w: 14, h: 8, vx: -0.5, vy: 0, alive: true, squash: 0, active: false }));
+        enemies = L.enemies.map((e) => ({ x: e.x, y: e.y, w: 14, h: 8, vx: -0.5, vy: 0, alive: true, squash: 0, active: false, fly: !!e.fly, by: e.y, amp: e.amp || 0, ph: Math.random() * 6 }));
+        // Босс: 5 жизней, после поражения не возвращается
+        boss = L.boss && !bossDead ? { x: L.boss.x, y: L.boss.y, w: 44, h: 22, vx: -0.8, vy: 0, hp: 5, inv: 0, t: 0, active: false } : null;
         movers = L.movers.map((m) => ({ ...m, x: m.x0, pos: 0, dir: 1, dx: 0 }));
         items = []; pops = [];
         p = { x: checkpoint.x, y: checkpoint.y, w: 12, h: 13, vx: 0, vy: 0, ground: false, face: 1, coyote: 0, inv: 60, on: null, anim: 0 };
@@ -302,6 +409,7 @@
       function solidAt(tx, ty) {
         if (tx < 0 || tx >= LW) return true; // края уровня — стены
         if (ty < 0 || ty >= H) return false;
+        if (grid[ty][tx] === "G") return !bossDead; // решётка открывается после босса
         return SOLID.has(grid[ty][tx]);
       }
       function moveX(e, dx) {
@@ -460,11 +568,11 @@
         if (jumpBuf > 0) jumpBuf--;
         if (p.ground) p.coyote = 6; else if (p.coyote > 0) p.coyote--;
         if (jumpBuf > 0 && p.coyote > 0) {
-          p.vy = -7.4; p.ground = false; p.coyote = 0; jumpBuf = 0; p.on = null;
+          p.vy = -JUMP; p.ground = false; p.coyote = 0; jumpBuf = 0; p.on = null;
           ctx.sfx("jump");
         }
         if (!keys.jump && p.vy < -3) p.vy = -3; // отпустил кнопку — прыжок ниже
-        p.vy = Math.min(7, p.vy + 0.45);
+        p.vy = Math.min(7, p.vy + GRAV);
 
         if (p.on) moveX(p, p.on.dx); // платформа везёт лягушку
         moveX(p, p.vx) && (p.vx = 0);
@@ -505,7 +613,7 @@
             pops.push({ x: tx * T, y: ty * T - 10, t: 0, txt: "чекпоинт" });
           }
         }
-        if (p.x + p.w >= L.flagX * T + 6) return clearLevel();
+        if (p.x + p.w >= L.flagX * T + 6 && (!L.boss || bossDead)) return clearLevel();
         if (p.y > H * T + 10) return die();
 
         // Бонус-щит
@@ -523,6 +631,14 @@
         for (const e of enemies) {
           if (!e.alive) { if (e.squash > 0) e.squash--; continue; }
           if (!e.active) { if (e.x < cam + viewW + 24) e.active = true; else continue; }
+          if (e.fly) {
+            // Летучий жук плавает вверх-вниз на месте
+            e.y = e.by + Math.sin(frame * 0.045 + e.ph) * e.amp * T * 0.5;
+            if (overlap(p, e)) {
+              if (p.vy > 0 && prevBottom <= e.y + 6) { kill(e); p.vy = keys.jump ? -8 : -5; } else hurt();
+            }
+            continue;
+          }
           e.vy = Math.min(7, e.vy + 0.45);
           const hy2 = moveY(e, e.vy);
           const grounded = hy2 && hy2.dir === 1;
@@ -538,9 +654,50 @@
           if (overlap(p, e)) {
             if (p.vy > 0 && prevBottom <= e.y + 5) {
               kill(e);
-              p.vy = keys.jump ? -7 : -4.5; // прыгнул сверху — отскок
+              p.vy = keys.jump ? -8 : -5; // прыгнул сверху — отскок
             } else hurt();
           }
+        }
+
+        // Босс: ходит, прыгает, выпускает жуков. 5 прыжков на голову — и он повержен
+        if (boss) {
+          const b = boss;
+          if (!b.active && b.x < cam + viewW) { b.active = true; banner = 0; pops.push({ x: b.x + 22, y: b.y - 14, t: -20, txt: "КОРОЛЬ ЖУКОВ!" }); ctx.sfx("boom"); }
+          if (b.active && b.hp > 0) {
+            b.t++;
+            if (b.inv > 0) b.inv--;
+            b.vy = Math.min(7, b.vy + 0.45);
+            const by = moveY(b, b.vy);
+            const onGround = by && by.dir === 1;
+            if (onGround) b.vy = 0;
+            if (moveX(b, b.vx)) b.vx = -b.vx;
+            // Прыжок и разворот к лягушке
+            if (onGround && b.t % 150 === 0) { b.vy = -7.5; b.vx = Math.sign(p.x - b.x || 1) * Math.abs(b.vx); }
+            // Выпускает маленьких жуков
+            if (b.t % 240 === 120 && enemies.filter((e) => e.alive).length < 3) {
+              enemies.push({ x: b.x + 15, y: b.y + 10, w: 14, h: 8, vx: Math.sign(p.x - b.x || 1) * 0.6, vy: -3, alive: true, squash: 0, active: true, fly: false });
+              ctx.sfx("pop");
+            }
+            if (overlap(p, b)) {
+              if (p.vy > 0 && prevBottom <= b.y + 8) {
+                p.vy = -8.5;
+                if (b.inv === 0) {
+                  b.hp--; b.inv = 50;
+                  b.vx = Math.sign(b.vx || -1) * Math.min(2, Math.abs(b.vx) + 0.25); // злится — быстрее
+                  addScore(300, b.x + 22, b.y - 6);
+                  ctx.sfx("boom"); ctx.vibe([40, 30, 40]);
+                  if (b.hp <= 0) {
+                    bossDead = true;
+                    b.dead = 90;
+                    enemies.forEach((e) => { if (e.alive) kill(e); });
+                    addScore(2000, b.x + 22, b.y - 20);
+                    ctx.sfx("win"); ctx.confetti(100);
+                    pops.push({ x: b.x + 22, y: b.y - 30, t: -30, txt: "РЕШЁТКА ОТКРЫТА →" });
+                  }
+                }
+              } else if (b.inv === 0) hurt();
+            }
+          } else if (b.hp <= 0 && b.dead > 0) b.dead--;
         }
       }
 
@@ -548,13 +705,20 @@
       function tile(t, x, y, tx, ty) {
         switch (t) {
           case "#": {
+            const th = TH();
             const top = tileAt(tx, ty - 1) !== "#";
-            g.fillStyle = "#24104a"; g.fillRect(x, y, T, T);
-            g.fillStyle = "#3a1a6e";
+            g.fillStyle = th.ground; g.fillRect(x, y, T, T);
+            g.fillStyle = th.dot;
             if ((tx + ty) % 2) g.fillRect(x + 3, y + 6, 2, 2); else g.fillRect(x + 10, y + 11, 2, 2);
-            if (top) { g.fillStyle = "#3dff9c"; g.fillRect(x, y, T, 3); g.fillStyle = "#14a35c"; g.fillRect(x, y + 3, T, 2); }
+            if (top) { g.fillStyle = th.top; g.fillRect(x, y, T, 3); g.fillStyle = th.topD; g.fillRect(x, y + 3, T, 2); }
             break;
           }
+          case "G":
+            if (bossDead) break;
+            g.fillStyle = "#ff3d6e";
+            g.fillRect(x + 2, y, 3, T); g.fillRect(x + 7, y, 3, T); g.fillRect(x + 12, y, 3, T);
+            if (ty === 3 || ty === 12) g.fillRect(x, y + (ty === 3 ? 0 : 13), T, 3);
+            break;
           case "B":
             g.fillStyle = "#5b1a6e"; g.fillRect(x, y, T, T);
             g.fillStyle = "#ff3df2";
@@ -609,8 +773,9 @@
         const cx = Math.round(cam * ps) / ps;
         const VW = Math.ceil(viewW);
         // Небо
+        const th = TH();
         const sky = g.createLinearGradient(0, 0, 0, H * T);
-        sky.addColorStop(0, "#0d0420"); sky.addColorStop(0.7, "#2a0c4e"); sky.addColorStop(1, "#4a1250");
+        sky.addColorStop(0, th.sky[0]); sky.addColorStop(0.7, th.sky[1]); sky.addColorStop(1, th.sky[2]);
         g.fillStyle = sky; g.fillRect(0, 0, VW, H * T);
         // Звёзды и неоновое солнце
         g.fillStyle = "#ffffff";
@@ -620,7 +785,7 @@
         }
         g.globalAlpha = 1;
         const sunX = Math.round(VW * 0.7 - cx * 0.05);
-        g.fillStyle = "#ff3df2"; g.globalAlpha = 0.35;
+        g.fillStyle = th.sun; g.globalAlpha = 0.35;
         for (let r = 0; r < 26; r++) {
           if (r > 14 && r % 3 === 0) continue;
           const half = Math.round(Math.sqrt(26 * 26 - (26 - r) * (26 - r)));
@@ -628,14 +793,14 @@
         }
         g.globalAlpha = 1;
         // Горы в два слоя (дальние медленнее)
-        [[0.25, "#2c0f55", 0], [0.5, "#3e1468", 1]].forEach(([k, col, idx]) => {
+        [[0.25, th.far, 0], [0.5, th.near, 1]].forEach(([k, col, idx]) => {
           g.fillStyle = col;
           const off = cx * k;
           for (let sx = 0; sx < VW; sx += 4) {
             const wx = Math.floor((sx + off) / 4) % mountains.length;
             const hgt = Math.round(mountains[(wx + mountains.length) % mountains.length][idx] + (idx ? 10 : 30));
             g.fillRect(sx, H * T - 32 - hgt, 4, hgt + 32);
-            if (idx) { g.fillStyle = "#ff3df2"; g.fillRect(sx, H * T - 32 - hgt, 4, 1); g.fillStyle = col; }
+            if (idx) { g.fillStyle = th.edge; g.fillRect(sx, H * T - 32 - hgt, 4, 1); g.fillStyle = col; }
           }
         });
         // Клетки
@@ -665,9 +830,39 @@
         enemies.forEach((e) => {
           const x = Math.round(e.x - cx - 1);
           if (x < -20 || x > VW + 20) return;
-          if (e.alive) g.drawImage(BUG[(frame >> 3) % 2], x, Math.round(e.y));
-          else if (e.squash > 0) g.drawImage(BUG_FLAT, x, Math.round(e.y + 5));
+          if (e.alive) {
+            if (e.fly) {
+              // Крылышки машут
+              const up = (frame >> 2) % 2;
+              g.fillStyle = "rgba(255,255,255,.85)";
+              g.fillRect(x + 2, Math.round(e.y) - (up ? 4 : 2), 5, up ? 4 : 2);
+              g.fillRect(x + 9, Math.round(e.y) - (up ? 4 : 2), 5, up ? 4 : 2);
+            }
+            g.drawImage(BUG[(frame >> 3) % 2], x, Math.round(e.y));
+          } else if (e.squash > 0) g.drawImage(BUG_FLAT, x, Math.round(e.y + 5));
         });
+        // Король жуков: большой жук в короне
+        if (boss && (boss.hp > 0 || boss.dead > 0)) {
+          const b = boss;
+          const x = Math.round(b.x - cx - 2), y = Math.round(b.y - 2);
+          if (b.hp > 0) {
+            if (!(b.inv > 0 && (frame >> 2) % 2)) {
+              g.drawImage(BUG[(frame >> 3) % 2], x, y, 48, 24);
+              // Корона
+              g.fillStyle = "#ffe53d";
+              g.fillRect(x + 14, y - 6, 20, 4);
+              g.fillRect(x + 14, y - 10, 4, 4); g.fillRect(x + 22, y - 12, 4, 6); g.fillRect(x + 30, y - 10, 4, 4);
+              g.fillStyle = "#ff3d6e"; g.fillRect(x + 23, y - 9, 2, 2);
+              // Злые брови
+              g.fillStyle = "#0b0614";
+              g.fillRect(x + 10, y + 6, 8, 2); g.fillRect(x + 30, y + 6, 8, 2);
+            }
+          } else {
+            g.globalAlpha = b.dead / 90;
+            g.drawImage(BUG_FLAT, x, y + 15, 48, 9);
+            g.globalAlpha = 1;
+          }
+        }
         // Лягушка (мигает, когда неуязвима)
         if (p && !(p.inv > 0 && (frame >> 2) % 2 && state === "play")) {
           const fr = state === "dead" || !p.ground ? FROG.jump : Math.abs(p.vx) > 0.3 && Math.floor(p.anim) % 2 ? FROG.run : FROG.stand;
@@ -700,7 +895,16 @@
           if (sub) { g.fillStyle = "#ffffff"; g.font = "8px 'Russo One', sans-serif"; g.fillText(sub, VW / 2, 105); }
         };
         if (state === "clear") center("УРОВЕНЬ ПРОЙДЕН!", lvl + 1 < LEVELS.length ? "дальше — мир " + (lvl + 2) : "это был последний 🏁");
-        else if (banner > 0 && state === "play") center("МИР " + (lvl + 1), ["разминка", "над пропастью", "шипастый финал"][lvl]);
+        else if (banner > 0 && state === "play") center("МИР " + (lvl + 1), NAMES[lvl]);
+        // Полоска здоровья босса
+        if (boss && boss.active && boss.hp > 0) {
+          const bw = 80, bx = Math.round(VW / 2 - bw / 2);
+          g.fillStyle = "rgba(7,4,15,.7)"; g.fillRect(bx - 4, 6, bw + 8, 20);
+          g.fillStyle = "#ffffff"; g.font = "7px 'Russo One', sans-serif";
+          g.fillText("КОРОЛЬ ЖУКОВ", VW / 2, 12);
+          g.fillStyle = "#3a0c18"; g.fillRect(bx, 18, bw, 5);
+          g.fillStyle = "#ff3d6e"; g.fillRect(bx, 18, Math.round((bw * boss.hp) / 5), 5);
+        }
       }
 
       /* ---------- Цикл ---------- */
@@ -733,9 +937,9 @@
       draw();
 
       return {
-        start() {
+        start(mode) {
           score = 0; coins = 0; lives = 3; shield = false; checkpoint = null;
-          loadLevel(0);
+          loadLevel(mode === "cont" ? Math.min(LEVELS.length, ctx.store.get("pr-reached", 1)) - 1 : 0);
           state = "play";
           keys.left = keys.right = keys.jump = false;
           hudAll();

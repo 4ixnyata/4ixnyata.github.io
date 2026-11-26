@@ -4,13 +4,23 @@
    ===================================================================== */
 (() => {
   const WIN = 7;
+  // Сложность бота: скорость биты, точность и как часто он идёт в атаку
+  const BOTS = {
+    easy: { speed: 0.75, aim: 0.6, attack: 0.35 },
+    mid: { speed: 1.2, aim: 0.25, attack: 0.65 },
+    hard: { speed: 1.9, aim: 0.05, attack: 1 },
+  };
 
   Arcade.add({
     id: "hockey", name: "Аэрохоккей", emoji: "🏒", color: "#3dffd0", scoreIcon: "🥅", realtime: true, noBest: true,
     desc: "Против бота или вдвоём",
     how: "Веди биту пальцем в своей половине и забивай шайбу в ворота соперника. До 7 голов. Вдвоём: положите телефон на стол, каждый играет со своей стороны.",
+    keys: "Мышь или <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> — бита · Вдвоём за компом: верхний — <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, нижний — стрелки · <kbd>P</kbd> — пауза",
+    tips: ["Бей шайбу с разгона — чем быстрее бита, тем сильнее удар.", "Удар от борта под углом часто обманывает бота.", "Не уходи далеко от ворот, когда шайба у соперника."],
     modes: [
-      { id: "bot", label: "Против бота", sub: "ты — снизу" },
+      { id: "easy", label: "Бот: лёгкий", sub: "для разминки" },
+      { id: "mid", label: "Бот: средний", sub: "уже серьёзно" },
+      { id: "hard", label: "Бот: сложный", sub: "попробуй выиграй 😈" },
       { id: "duo", label: "Вдвоём", sub: "телефон на столе" },
     ],
     cardInfo(store) {
@@ -73,19 +83,24 @@
       }
 
       // Бот: защищает ворота, а когда шайба у него — бьёт в сторону игрока
-      function bot() {
-        const r = MR();
-        if (puck.y < H / 2 + PR()) {
+      let botErr = 0, botAttack = true, botT = 0;
+      function bot(dt) {
+        const r = MR(), B = BOTS[mode];
+        // Раз в полсекунды бот «решает»: насколько промахнуться и идти ли в атаку
+        botT -= dt;
+        if (botT <= 0) { botT = 0.5; botErr = (Math.random() - 0.5) * r * 2.4 * B.aim; botAttack = Math.random() < B.attack; }
+        if (puck.y < H / 2 + PR() && botAttack) {
           if (puck.y < op.y + r * 0.3) {
             // Шайба за спиной — обходим сверху
             op.t.x = puck.x + (puck.x < W / 2 ? r * 1.6 : -r * 1.6);
             op.t.y = Math.max(M() + r, puck.y - r * 1.4);
           } else {
-            op.t.x = puck.x + (puck.x - W / 2) * 0.15;
+            op.t.x = puck.x + (puck.x - W / 2) * 0.15 + botErr;
             op.t.y = puck.y - r * 0.6;
           }
         } else {
-          op.t.x = W / 2 + (puck.x - W / 2) * 0.45;
+          // Защита: стоит между шайбой и своими воротами
+          op.t.x = W / 2 + (puck.x - W / 2) * (0.3 + 0.3 * (1 - B.aim)) + botErr;
           op.t.y = H * 0.13;
         }
         clampMallet(op, true);
@@ -109,6 +124,41 @@
         }
       }
 
+      // Отскок от бортов. Проход есть только в створе ворот, стенки ворот тоже твёрдые.
+      // Возвращает true, если забит гол.
+      function walls() {
+        const r = PR(), mg = M(), gw = GW();
+        const bounce = () => { ctx.sfx("move"); ctx.vibe(5); };
+        if (puck.x < mg + r) { puck.x = mg + r; puck.vx = Math.abs(puck.vx) * 0.9; bounce(); }
+        if (puck.x > W - mg - r) { puck.x = W - mg - r; puck.vx = -Math.abs(puck.vx) * 0.9; bounce(); }
+        const mouth = Math.abs(puck.x - W / 2) < gw / 2 - r * 0.3; // шайба целиком в створе
+        const inLane = Math.abs(puck.x - W / 2) <= gw / 2;
+        for (const top of [true, false]) {
+          const depth = top ? puck.y : H - puck.y; // расстояние до своей линии ворот
+          if (depth >= mg + r) continue;
+          if (depth < mg && inLane) {
+            // Уже в воротах: катится только вглубь, по бокам — стенки
+            const lo = W / 2 - gw / 2 + r, hi = W / 2 + gw / 2 - r;
+            if (puck.x < lo) { puck.x = lo; puck.vx = Math.abs(puck.vx) * 0.8; }
+            if (puck.x > hi) { puck.x = hi; puck.vx = -Math.abs(puck.vx) * 0.8; }
+            if (depth < -r) { goal(top); return true; }
+          } else if (!mouth || depth < mg) {
+            puck.y = top ? mg + r : H - mg - r;
+            puck.vy = top ? Math.abs(puck.vy) * 0.9 : -Math.abs(puck.vy) * 0.9;
+            bounce();
+          }
+        }
+        return false;
+      }
+      // Если шайба зажата между битой и бортом — отодвигаем биту, а не шайбу
+      function unsqueeze(m) {
+        const R = MR() + PR();
+        const dx = puck.x - m.x, dy = puck.y - m.y, d = Math.hypot(dx, dy);
+        if (d >= R || d === 0) return;
+        m.x = puck.x - (dx / d) * R;
+        m.y = puck.y - (dy / d) * R;
+      }
+
       function goal(bottomScored) {
         sc[bottomScored ? 0 : 1]++;
         ctx.score(`${sc[0]}:${sc[1]}`);
@@ -119,7 +169,7 @@
           st = "end";
           const meWon = sc[0] > sc[1];
           let title;
-          if (mode === "bot") {
+          if (mode !== "duo") {
             if (meWon) tally.w++; else tally.l++;
             ctx.store.set("hockey-bot", tally);
             title = meWon ? "Ты победил! 🏆" : "Бот победил 🤖";
@@ -135,27 +185,28 @@
         if (flash) { flash.t -= dt * 1.5; if (flash.t <= 0) flash = null; }
         if (st === "wait") { wait -= dt; if (wait <= 0) st = "play"; }
         if (st !== "play" && st !== "wait") return;
+        // Клавиатура: стрелки — нижняя бита; WASD — тоже нижняя против бота, верхняя во «Вдвоём»
+        const kb = (m, l, r, u, d) => {
+          const dx = (held.has(r) ? 1 : 0) - (held.has(l) ? 1 : 0), dy = (held.has(d) ? 1 : 0) - (held.has(u) ? 1 : 0);
+          if (!dx && !dy) return;
+          const v = (H * 1.7 * dt) / Math.hypot(dx, dy); // скорость биты с клавиатуры
+          m.t.x = m.x + dx * v; m.t.y = m.y + dy * v;
+        };
+        kb(me, "arrowleft", "arrowright", "arrowup", "arrowdown");
+        if (mode === "duo") kb(op, "a", "d", "w", "s"); else kb(me, "a", "d", "w", "s");
         clampMallet(me, false);
-        if (mode === "bot") bot(); else clampMallet(op, true);
+        if (mode !== "duo") bot(dt); else clampMallet(op, true);
         const steps = 4, h = dt / steps;
         for (let s = 0; s < steps; s++) {
           moveMallet(me, h, H * 6);
-          moveMallet(op, h, mode === "bot" ? H * 1.25 : H * 6);
+          moveMallet(op, h, mode !== "duo" ? H * BOTS[mode].speed : H * 6);
           if (st !== "play") continue;
           puck.x += puck.vx * h; puck.y += puck.vy * h;
-          const r = PR(), mg = M();
-          if (puck.x < mg + r) { puck.x = mg + r; puck.vx = Math.abs(puck.vx) * 0.92; ctx.sfx("move"); }
-          if (puck.x > W - mg - r) { puck.x = W - mg - r; puck.vx = -Math.abs(puck.vx) * 0.92; ctx.sfx("move"); }
-          const inGoal = Math.abs(puck.x - W / 2) < GW() / 2 - r * 0.3;
-          if (puck.y < mg + r) {
-            if (inGoal) { if (puck.y < -r) return goal(true); }
-            else { puck.y = mg + r; puck.vy = Math.abs(puck.vy) * 0.92; ctx.sfx("move"); }
-          }
-          if (puck.y > H - mg - r) {
-            if (inGoal) { if (puck.y > H + r) return goal(false); }
-            else { puck.y = H - mg - r; puck.vy = -Math.abs(puck.vy) * 0.92; ctx.sfx("move"); }
-          }
+          if (walls()) return;
           collide(me); collide(op);
+          // Борта твёрдые: бита не может протолкнуть шайбу сквозь них
+          if (walls()) return;
+          unsqueeze(me); unsqueeze(op);
         }
         const f = Math.pow(0.55, dt); // трение «воздушного стола»
         puck.vx *= f; puck.vy *= f;
@@ -181,8 +232,9 @@
         g.beginPath();
         if (g.roundRect) g.roundRect(0, 0, W, H, W * 0.06); else g.rect(0, 0, W, H);
         g.fill();
-        g.lineWidth = 3;
-        g.strokeStyle = "#3dffd0"; g.shadowColor = "#3dffd0"; g.shadowBlur = 12;
+        // Толстый неоновый борт
+        g.lineWidth = Math.max(5, mg * 0.9);
+        g.strokeStyle = "#3dffd0"; g.shadowColor = "#3dffd0"; g.shadowBlur = 16;
         g.beginPath();
         if (g.roundRect) g.roundRect(mg / 2, mg / 2, W - mg, H - mg, W * 0.05); else g.rect(mg / 2, mg / 2, W - mg, H - mg);
         g.stroke();
@@ -223,7 +275,7 @@
         g.fillStyle = "#ff3df2";
         g.beginPath(); g.arc(puck.x, puck.y, PR() * 0.45, 0, Math.PI * 2); g.fill();
         mallet(me, "#3de0ff");
-        mallet(op, mode === "bot" ? "#ff3d6e" : "#ffe53d");
+        mallet(op, mode !== "duo" ? "#ff3d6e" : "#ffe53d");
       }
 
       function loop(now) {
@@ -240,7 +292,7 @@
       cvs.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         const p = pos(e);
-        const who = p.y > H / 2 || mode === "bot" ? me : op;
+        const who = p.y > H / 2 || mode !== "duo" ? me : op;
         ptr.set(e.pointerId, who);
         who.t.x = p.x; who.t.y = p.y;
         try { cvs.setPointerCapture(e.pointerId); } catch (_) { /* не критично */ }
@@ -253,6 +305,16 @@
       const up = (e) => ptr.delete(e.pointerId);
       cvs.addEventListener("pointerup", up);
       cvs.addEventListener("pointercancel", up);
+
+      // Зажатые клавиши (русская раскладка приводится к латинице)
+      const held = new Set();
+      const RU = { ц: "w", ф: "a", ы: "s", в: "d" };
+      const keyName = (e) => { const k = e.key.toLowerCase(); return RU[k] || k; };
+      const MOVE = ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"];
+      const onKeyUp = (e) => held.delete(keyName(e));
+      const onBlur = () => held.clear();
+      addEventListener("keyup", onKeyUp);
+      addEventListener("blur", onBlur);
 
       fit();
       draw();
@@ -267,10 +329,11 @@
           st = "wait"; wait = 0.6; flash = null;
           run();
         },
-        pause() { cancelAnimationFrame(raf); ptr.clear(); },
+        pause() { cancelAnimationFrame(raf); ptr.clear(); held.clear(); },
         resume() { run(); },
+        key(e) { const k = keyName(e); if (!MOVE.includes(k)) return false; held.add(k); return true; },
         resize: fit,
-        destroy() { cancelAnimationFrame(raf); },
+        destroy() { cancelAnimationFrame(raf); removeEventListener("keyup", onKeyUp); removeEventListener("blur", onBlur); },
       };
     },
   });

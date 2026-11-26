@@ -7,17 +7,35 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="Неоновая аркада: змейка, сапёр, блоки, 2048 и другие мини-игры прямо в браузере">
+  <meta name="description" content="Неоновая аркада: змейка, сапёр, блоки, 2048, платформер, тир и другие мини-игры прямо в браузере">
   <title>Аркада 🕹️</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Nunito:wght@600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
   <!-- Фон: неоновый закат и бегущая сетка -->
   <div class="bg" aria-hidden="true"><div class="sun"></div><div class="grid"></div></div>
+
+  <!-- Плеер сверху: в меню виден всегда, в игре — по кнопке 🎵 -->
+  <div id="player" class="player">
+    <div class="pl-row">
+      <button class="pl-btn pl-prev" type="button" aria-label="Предыдущий трек">⏮</button>
+      <button class="pl-btn pl-play" type="button" aria-label="Играть">▶</button>
+      <button class="pl-btn pl-next" type="button" aria-label="Следующий трек">⏭</button>
+      <button class="pl-info" type="button"><b class="pl-title">Музыка</b><small class="pl-artist"></small></button>
+      <input class="pl-vol pc-only" type="range" min="0" max="1" step="0.05" aria-label="Громкость">
+      <button class="pl-btn pl-more" type="button" aria-label="Список треков">☰</button>
+    </div>
+    <div class="pl-prog"><i></i></div>
+    <div class="pl-menu" hidden>
+      <ul class="pl-tracks"></ul>
+      <label class="pl-add">➕ Добавить свою музыку<input class="pl-file" type="file" accept="audio/*" multiple hidden></label>
+      <p class="pl-note">Свои треки сохраняются только в этом браузере</p>
+    </div>
+  </div>
 
   <!-- Главное меню: карточки игр собираются из js -->
   <main id="home" class="home">
@@ -37,6 +55,7 @@
       <h2 class="g-title"></h2>
       <div class="chip g-score"><i></i><b>0</b></div>
       <div class="chip g-best">🏆<b>—</b></div>
+      <button class="icon-btn g-mus" type="button" aria-label="Музыка">🎵</button>
       <button class="icon-btn g-pause" type="button" aria-label="Пауза" disabled>⏸</button>
     </div>
     <div class="stage">
@@ -44,22 +63,29 @@
       <div class="g-msg" hidden></div>
     </div>
     <div class="g-controls"></div>
+    <div class="g-keys pc-only" hidden></div>
   </section>
 
   <!-- Порядок скриптов = порядок карточек в меню -->
-  <script src="js/core.js?v=2"></script>
-  <script src="js/games/pixelrun.js?v=2"></script>
-  <script src="js/games/snake.js?v=2"></script>
-  <script src="js/games/mines.js?v=2"></script>
-  <script src="js/games/blocks.js?v=2"></script>
-  <script src="js/games/g2048.js?v=2"></script>
-  <script src="js/games/match3.js?v=2"></script>
-  <script src="js/games/breakout.js?v=2"></script>
-  <script src="js/games/runner.js?v=2"></script>
-  <script src="js/games/stack.js?v=2"></script>
-  <script src="js/games/jump.js?v=2"></script>
-  <script src="js/games/hockey.js?v=2"></script>
-  <script src="js/games/words.js?v=2"></script>
-  <script src="js/games/ttt.js?v=2"></script>
+  <script src="js/core.js?v=4"></script>
+  <script src="js/games/pixelrun.js?v=4"></script>
+  <script src="js/games/snake.js?v=4"></script>
+  <script src="js/games/mines.js?v=4"></script>
+  <script src="js/games/blocks.js?v=4"></script>
+  <script src="js/games/g2048.js?v=4"></script>
+  <script src="js/games/match3.js?v=4"></script>
+  <script src="js/games/fruit.js?v=4"></script>
+  <script src="js/games/breakout.js?v=4"></script>
+  <script src="js/games/runner.js?v=4"></script>
+  <script src="js/games/space.js?v=4"></script>
+  <script src="js/games/tower.js?v=4"></script>
+  <script src="js/games/stack.js?v=4"></script>
+  <script src="js/games/jump.js?v=4"></script>
+  <script src="js/games/hockey.js?v=4"></script>
+  <script src="js/games/four.js?v=4"></script>
+  <script src="js/games/sort.js?v=4"></script>
+  <script src="js/games/words.js?v=4"></script>
+  <script src="js/games/paint.js?v=4"></script>
+  <script src="js/games/ttt.js?v=4"></script>
 </body>
 </html>

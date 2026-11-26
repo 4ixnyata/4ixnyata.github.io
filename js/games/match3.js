@@ -14,9 +14,17 @@
   Arcade.add({
     id: "match3", name: "Кристаллы", emoji: "💎", color: "#a855ff", scoreIcon: "⭐",
     desc: "Три в ряд за 30 ходов",
-    how: "Свайпни камень в сторону соседа (или тапни два соседних) — они поменяются. Три и больше одинаковых в ряд исчезают. Цепочки и линии из 4–5 — бонус. У тебя 30 ходов.",
+    how: "Свайпни камень в сторону соседа (или тапни два соседних) — они поменяются. Три и больше одинаковых в ряд исчезают. Цепочки и линии из 4–5 — бонус.",
+    modes: [
+      { id: "easy", label: "Легко", sub: "45 ходов" },
+      { id: "", label: "Нормально", sub: "30 ходов" },
+      { id: "hard", label: "Хардкор", sub: "20 ходов" },
+    ],
+    keys: "<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> — курсор · <kbd>Пробел</kbd> — взять камень, потом стрелка — поменять · <kbd>H</kbd> — подсказка",
+    tips: ["Собирай внизу поля — упавшие сверху камни чаще дают цепочки.", "Линия из 4 даёт +50, из 5 — +150.", "Не видишь ход? Кнопка 💡 покажет. А если ждать 8 секунд — подсказка появится сама."],
 
     create(ctx) {
+      const MOVES_BY = { easy: 45, "": 30, hard: 20 };
       const info = document.createElement("div");
       info.className = "m3-info";
       info.innerHTML = `ХОДОВ <b class="m3-moves">${MOVES}</b>`;
@@ -24,6 +32,58 @@
       board.className = "m3-board";
       ctx.root.append(info, board);
       const movesEl = info.querySelector(".m3-moves");
+      ctx.controls.innerHTML = `<button class="hint-btn m3-hint" type="button">💡 Подсказка</button>`;
+      ctx.controls.querySelector(".m3-hint").addEventListener("click", () => showHint());
+
+      // Подсказка: ищем любой ход и подсвечиваем два камня
+      let hintT = 0, kb = null;
+      function findMove() {
+        const T = grid.map((row) => row.map((g) => g.t));
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+          for (const [dr, dc] of [[0, 1], [1, 0]]) {
+            const r2 = r + dr, c2 = c + dc;
+            if (r2 >= N || c2 >= N) continue;
+            [T[r][c], T[r2][c2]] = [T[r2][c2], T[r][c]];
+            const ok = findMatches(T).set.size > 0;
+            [T[r][c], T[r2][c2]] = [T[r2][c2], T[r][c]];
+            if (ok) return [grid[r][c], grid[r2][c2]];
+          }
+        }
+        return null;
+      }
+      function showHint() {
+        if (busy || !ctx.running) return;
+        const m = findMove();
+        if (!m) return;
+        m.forEach((g) => { g.el.classList.remove("hint-pulse"); void g.el.offsetWidth; g.el.classList.add("hint-pulse"); });
+        ctx.sfx("flag");
+      }
+      function idleHint() { clearTimeout(hintT); hintT = setTimeout(() => { if (ctx.running && !busy) showHint(); idleHint(); }, 8000); }
+      // Курсор клавиатуры
+      function setKb(p) {
+        board.querySelectorAll(".kb-cur").forEach((el) => el.classList.remove("kb-cur"));
+        kb = p;
+        if (kb && grid[kb.r][kb.c]) grid[kb.r][kb.c].el.classList.add("kb-cur");
+      }
+      function keyDown(e) {
+        const k = e.key.toLowerCase();
+        const D = { arrowleft: [0, -1], a: [0, -1], ф: [0, -1], arrowright: [0, 1], d: [0, 1], в: [0, 1], arrowup: [-1, 0], w: [-1, 0], ц: [-1, 0], arrowdown: [1, 0], s: [1, 0], ы: [1, 0] }[k];
+        if (k === "h" || k === "р") { showHint(); return true; }
+        if (!D && k !== " " && k !== "enter") return false;
+        if (busy) return true;
+        if (!kb) { setKb({ r: 4, c: 3 }); return true; }
+        if (D) {
+          const to = { r: Math.max(0, Math.min(N - 1, kb.r + D[0])), c: Math.max(0, Math.min(N - 1, kb.c + D[1])) };
+          // Камень взят — стрелка меняет его с соседом
+          if (sel && sel === grid[kb.r][kb.c] && (to.r !== kb.r || to.c !== kb.c)) { const from = kb; setKb(to); swap(from, to).then(() => setKb(kb)); return true; }
+          setKb(to);
+          return true;
+        }
+        const g = grid[kb.r][kb.c];
+        setSel(sel === g ? null : g);
+        ctx.sfx("tap");
+        return true;
+      }
 
       let grid = [], cs = 44, score = 0, moves = MOVES, busy = false, sel = null, gen = 0;
 
@@ -124,6 +184,7 @@
       async function swap(a, b) {
         if (busy || !ctx.running) return;
         busy = true;
+        idleHint();
         const my = gen;
         setSel(null);
         const A = grid[a.r][a.c], B = grid[b.r][b.c];
@@ -240,13 +301,17 @@
         start() {
           gen++;
           busy = false; sel = null;
-          score = 0; moves = MOVES;
+          score = 0; moves = MOVES_BY[ctx.mode] || MOVES; kb = null;
+          idleHint();
           movesEl.textContent = moves;
           ctx.score(0);
           fill();
         },
         resize: fit,
-        destroy() { gen++; },
+        pause() { clearTimeout(hintT); },
+        resume() { idleHint(); },
+        key: keyDown,
+        destroy() { gen++; clearTimeout(hintT); },
       };
     },
   });

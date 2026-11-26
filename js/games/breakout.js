@@ -24,7 +24,14 @@
   Arcade.add({
     id: "breakout", name: "Разбивашка", emoji: "💥", color: "#4d8bff", scoreIcon: "⭐", realtime: true,
     desc: "Отбивай мяч, круши кирпичи",
-    how: "Веди пальцем по полю — платформа едет за ним. Тап — запустить мяч. Лови падающие бонусы. На компе: мышь или стрелки и пробел.",
+    how: "Веди пальцем по полю — платформа едет за ним. Тап — запустить мяч. Лови падающие бонусы.",
+    modes: [
+      { id: "easy", label: "Легко", sub: "широкая платформа, 5 жизней" },
+      { id: "", label: "Нормально", sub: "3 жизни" },
+      { id: "hard", label: "Хардкор", sub: "узкая платформа, быстрый мяч" },
+    ],
+    keys: "<kbd>←</kbd><kbd>→</kbd> или мышь — платформа · <kbd>Пробел</kbd> — запустить мяч · <kbd>P</kbd> — пауза",
+    tips: ["Край платформы отбивает мяч под острым углом — так проще достать угловые кирпичи.", "Лови бонусы: ширина, замедление, лишняя жизнь и мультимяч.", "Пробей дыру сбоку — мяч сам разнесёт кирпичи сверху."],
 
     create(ctx) {
       const cvs = document.createElement("canvas");
@@ -39,7 +46,10 @@
 
       const BR = () => W * 0.016 + 3;         // радиус мяча
       const padY = () => Hh - Hh * 0.08;
-      const baseSpeed = () => Hh * (0.62 + Math.min(0.3, level * 0.06));
+      // Сложность: ширина платформы, скорость мяча, жизни
+      const DIFF = { easy: { pad: 0.27, sp: 0.8, lives: 5 }, "": { pad: 0.2, sp: 1, lives: 3 }, hard: { pad: 0.15, sp: 1.25, lives: 2 } };
+      const D = () => DIFF[ctx.mode] || DIFF[""];
+      const baseSpeed = () => Hh * D().sp * (0.62 + Math.min(0.3, level * 0.06));
 
       function fit() {
         const { w, h } = ctx.size();
@@ -50,7 +60,7 @@
         cvs.style.width = W + "px"; cvs.style.height = Hh + "px";
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         layoutBricks();
-        pad.w = W * (wideT > 0 ? 0.3 : 0.2);
+        pad.w = W * D().pad * (wideT > 0 ? 1.5 : 1);
         draw();
       }
 
@@ -102,7 +112,7 @@
       function power(p) {
         ctx.sfx("clear");
         ctx.vibe(20);
-        if (p.id === "wide") { wideT = 12; pad.w = W * 0.3; }
+        if (p.id === "wide") { wideT = 12; pad.w = W * D().pad * 1.5; }
         if (p.id === "slow") { slowT = 8; }
         if (p.id === "life") { lives++; }
         if (p.id === "multi" && !stuck) {
@@ -120,7 +130,7 @@
         if (keyDir) pad.target = pad.x + keyDir * W * 1.4 * dt;
         pad.target = Math.max(pad.w / 2, Math.min(W - pad.w / 2, pad.target));
         pad.x += (pad.target - pad.x) * Math.min(1, dt * 22);
-        if (wideT > 0) { wideT -= dt; if (wideT <= 0) pad.w = W * 0.2; }
+        if (wideT > 0) { wideT -= dt; if (wideT <= 0) pad.w = W * D().pad; }
         if (slowT > 0) slowT -= dt;
         const k = slowT > 0 ? 0.6 : 1;
         const r = BR(), py = padY();
@@ -165,7 +175,7 @@
             ctx.sfx("boom");
             ctx.vibe(80);
             if (lives <= 0) { alive = false; draw(); return ctx.over({ score, delay: 400 }); }
-            wideT = 0; slowT = 0; pad.w = W * 0.2; drops = [];
+            wideT = 0; slowT = 0; pad.w = W * D().pad; drops = [];
             newBall();
           }
           if (!bricks.length) {
@@ -272,8 +282,8 @@
 
       return {
         start() {
-          score = 0; lives = 3; level = 0; wideT = 0; slowT = 0; drops = []; parts = [];
-          pad.x = pad.target = W / 2; pad.w = W * 0.2;
+          score = 0; lives = D().lives; level = 0; wideT = 0; slowT = 0; drops = []; parts = [];
+          pad.x = pad.target = W / 2; pad.w = W * D().pad;
           makeLevel(); newBall();
           ctx.score(0);
           alive = true;

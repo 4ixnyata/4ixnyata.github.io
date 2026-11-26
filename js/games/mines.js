@@ -22,24 +22,57 @@
       { id: "hard", label: "Сложный", sub: "12×18 · 42 мины" },
     ],
     fmt: fmtTime,
+    keys: "<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> — курсор · <kbd>Пробел</kbd> — открыть · <kbd>F</kbd> — флажок · <kbd>H</kbd> — подсказка · мышь: правая кнопка — флажок",
+    tips: [
+      "Цифра 1 рядом с одной закрытой клеткой — там точно мина.",
+      "Тапни по цифре, когда вокруг уже стоят все флажки, — откроются все соседи сразу.",
+      "Застрял? Кнопка 💡 откроет безопасную клетку (но +10 секунд).",
+      "Узор 1-2-1 вдоль стены: мины под единицами, под двойкой пусто.",
+    ],
 
     create(ctx) {
       const board = document.createElement("div");
       board.className = "ms-board";
       ctx.root.append(board);
       ctx.controls.innerHTML = `<div class="chip ms-left">💣 <b>0</b></div>
-        <button class="tog ms-mode" type="button" aria-pressed="false">⛏ Открываю</button>`;
+        <button class="tog ms-mode" type="button" aria-pressed="false">⛏ Открываю</button>
+        <button class="hint-btn ms-hint" type="button">💡 +10 с</button>`;
       const leftEl = ctx.controls.querySelector(".ms-left b");
       const modeBtn = ctx.controls.querySelector(".ms-mode");
+      const hintBtn = ctx.controls.querySelector(".ms-hint");
 
       let cfg = CFG.easy, cells = [], first = true, opened = 0, flags = 0, done = false;
-      let started = false, t0 = 0, acc = 0, iv = 0, flagMode = false;
+      let started = false, t0 = 0, acc = 0, iv = 0, flagMode = false, kc = -1;
+
+      // Курсор для игры с клавиатуры
+      function setKc(i) {
+        if (kc >= 0 && cells[kc]) cells[kc].el.classList.remove("kb-cur");
+        kc = i;
+        if (kc >= 0) cells[kc].el.classList.add("kb-cur");
+      }
+      // Подсказка: открывает безопасную клетку рядом с уже открытыми, но добавляет 10 секунд
+      function hint() {
+        if (done || !ctx.running) return;
+        if (first) { open(((cfg.r / 2) | 0) * cfg.c + ((cfg.c / 2) | 0)); return; }
+        const closed = cells.filter((c) => !c.open && !c.mine && !c.flag);
+        const near = closed.filter((c) => around(c.i).some((j) => cells[j].open));
+        const pool = near.length ? near : closed;
+        if (!pool.length) return;
+        const c = pool[(Math.random() * pool.length) | 0];
+        acc += 10000;
+        showTime();
+        open(c.i);
+        c.el.classList.add("hint-pulse");
+        ctx.sfx("flag");
+      }
+      hintBtn.addEventListener("click", hint);
 
       /* ---------- Поле ---------- */
       function build() {
         board.innerHTML = "";
         board.style.setProperty("--cols", cfg.c);
         cells = [];
+        kc = -1;
         for (let i = 0; i < cfg.c * cfg.r; i++) {
           const el = document.createElement("div");
           el.className = "ms-cell";
@@ -75,7 +108,7 @@
         cells.forEach((c) => { c.n = around(c.i).filter((j) => cells[j].mine).length; });
       }
       function paint(c) {
-        c.el.className = "ms-cell" + (c.open ? " o" : "") + (c.flag ? " f" : "");
+        c.el.className = "ms-cell" + (c.open ? " o" : "") + (c.flag ? " f" : "") + (c.i === kc ? " kb-cur" : "");
         c.el.textContent = c.open ? (c.n || "") : c.flag ? "🚩" : "";
         if (c.open && c.n) c.el.dataset.n = c.n;
       }
@@ -198,6 +231,21 @@
         },
         pause() { stopClock(); board.classList.add("hide"); },
         resume() { board.classList.remove("hide"); if (started && !done) runClock(); },
+        key(e) {
+          const k = e.key.toLowerCase();
+          const D = { arrowleft: [-1, 0], a: [-1, 0], ф: [-1, 0], arrowright: [1, 0], d: [1, 0], в: [1, 0], arrowup: [0, -1], w: [0, -1], ц: [0, -1], arrowdown: [0, 1], s: [0, 1], ы: [0, 1] }[k];
+          if (D) {
+            if (kc < 0) { setKc(((cfg.r / 2) | 0) * cfg.c + ((cfg.c / 2) | 0)); return true; }
+            const x = Math.max(0, Math.min(cfg.c - 1, cells[kc].x + D[0])), y = Math.max(0, Math.min(cfg.r - 1, cells[kc].y + D[1]));
+            setKc(y * cfg.c + x);
+            return true;
+          }
+          if (kc < 0 && (k === " " || k === "enter" || k === "f" || k === "а")) { setKc(((cfg.r / 2) | 0) * cfg.c + ((cfg.c / 2) | 0)); return true; }
+          if (k === " " || k === "enter") { if (cells[kc].open) chord(kc); else open(kc); return true; }
+          if (k === "f" || k === "а") { toggleFlag(kc); return true; }
+          if (k === "h" || k === "р") { hint(); return true; }
+          return false;
+        },
         resize: fit,
         destroy() { clearInterval(iv); clearTimeout(lp); },
       };

@@ -6,7 +6,14 @@
 Arcade.add({
   id: "runner", name: "Ночной забег", emoji: "🐈", color: "#ffe53d", scoreIcon: "⭐", realtime: true,
   desc: "Беги, прыгай и пригибайся",
-  how: "Тап — прыжок (держи — выше). Свайп вниз или кнопка ⤓ — пригнуться под дроном. Монеты — бонус. С каждой секундой быстрее! На компе: пробел/↑ и ↓.",
+  how: "Тап — прыжок (держи — выше). Свайп вниз или кнопка ⤓ — пригнуться под дроном. Монеты — бонус. С каждой секундой быстрее!",
+  modes: [
+    { id: "easy", label: "Легко", sub: "спокойный темп" },
+    { id: "", label: "Нормально", sub: "классика" },
+    { id: "hard", label: "Хардкор", sub: "сразу быстро" },
+  ],
+  keys: "<kbd>Пробел</kbd> или <kbd>↑</kbd> — прыжок (держи — выше) · <kbd>↓</kbd> — пригнуться · <kbd>P</kbd> — пауза",
+  tips: ["Под дроном не прыгай — пригибайся.", "Держи прыжок дольше, чтобы перелететь высокий барьер.", "Монета = 10 очков, это как 100 метров бега."],
 
   create(ctx) {
     const cvs = document.createElement("canvas");
@@ -23,6 +30,9 @@ Arcade.add({
 
     const GY = () => H * 0.8;                 // линия земли
     const U = () => H;                        // базовая единица
+    // Сложность: стартовая и предельная скорость, разгон, расстояние между препятствиями
+    const DIFF = { easy: { s0: 0.45, max: 0.95, acc: 0.008, gap: 1.25 }, "": { s0: 0.55, max: 1.25, acc: 0.012, gap: 1 }, hard: { s0: 0.7, max: 1.55, acc: 0.016, gap: 0.9 } };
+    const D = () => DIFF[ctx.mode] || DIFF[""];
 
     function fit() {
       const { w, h } = ctx.size();
@@ -51,7 +61,7 @@ Arcade.add({
       cat = { x: W * 0.22, y: GY(), vy: 0, ground: true, duck: false, leg: 0 };
       obs = []; coins = []; parts = [];
       dist = 0; coinN = 0; t = 0; flash = 0;
-      speed = U() * 0.55;
+      speed = U() * D().s0;
       nextGap = W * 0.9;
     }
 
@@ -89,7 +99,7 @@ Arcade.add({
         for (let i = 0; i < 5; i++) coins.push({ x: cx + i * U() * 0.05, y: GY() - U() * (0.08 + Math.sin((i / 4) * Math.PI) * 0.12), got: false });
       }
       // Следующее препятствие — через 0.7–1.5 секунды бега
-      nextGap = speed * (0.75 + Math.random() * 0.8);
+      nextGap = speed * D().gap * (0.75 + Math.random() * 0.8);
     }
 
     function die() {
@@ -108,7 +118,7 @@ Arcade.add({
       parts = parts.filter((p) => p.t > 0);
       if (st !== "play") return;
 
-      speed = Math.min(U() * 1.25, speed + U() * 0.012 * dt);
+      speed = Math.min(U() * D().max, speed + U() * D().acc * dt);
       const dx = speed * dt;
       dist += dx / (U() * 0.01); // «метры»: 1 м = 1% высоты экрана
       ctx.score(Math.floor(dist / 10) + coinN * 10);

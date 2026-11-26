@@ -4,7 +4,8 @@
    ===================================================================== */
 (() => {
   const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-  const MISTAKE = 0.2; // шанс, что бот сходит случайно
+  // Шанс, что бот сходит случайно: лёгкий часто ошибается, «гений» — никогда
+  const MISTAKE = { easy: 0.55, bot: 0.2, pro: 0 };
 
   function winner(b) {
     for (const l of LINES) if (b[l[0]] && b[l[0]] === b[l[1]] && b[l[0]] === b[l[2]]) return { w: b[l[0]], line: l };
@@ -23,9 +24,9 @@
     }
     return turn === me ? Math.max(...scores) : Math.min(...scores);
   }
-  function botMove(b) {
+  function botMove(b, mode) {
     const free = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
-    if (Math.random() < MISTAKE) return free[(Math.random() * free.length) | 0];
+    if (Math.random() < (MISTAKE[mode] ?? 0.2)) return free[(Math.random() * free.length) | 0];
     let best = -Infinity, pick = [];
     for (const i of free) {
       b[i] = "O";
@@ -41,9 +42,13 @@
   Arcade.add({
     id: "ttt", name: "Крестики-нолики", emoji: "❌", color: "#ff3d6e", scoreIcon: "⚔️", noBest: true,
     desc: "Против бота или вдвоём",
-    how: "Собери три в ряд. Бот хитрый, но иногда ошибается 😏",
+    how: "Собери три в ряд. Выбери, насколько умный бот.",
+    keys: "<kbd>1</kbd>–<kbd>9</kbd> — клетка (как на телефонной клавиатуре: 1 — левый верх, 9 — правый низ)",
+    tips: ["Начни с центра или угла — так больше шансов.", "Сделай «вилку»: ход, после которого у тебя две угрозы сразу.", "Гения обыграть нельзя — только ничья. Проверь!"],
     modes: [
-      { id: "bot", label: "Против бота", sub: "ты — X" },
+      { id: "easy", label: "Бот: лёгкий", sub: "часто ошибается" },
+      { id: "bot", label: "Бот: хитрый", sub: "иногда зевает" },
+      { id: "pro", label: "Бот: гений", sub: "не проигрывает никогда 🤖" },
       { id: "duo", label: "Вдвоём", sub: "на одном телефоне" },
     ],
     cardInfo(store) {
@@ -77,11 +82,11 @@
         boardEl.style.setProperty("--S", Math.floor(Math.min(w, h - 50, 420)) + "px");
       }
       function showTally() {
-        ctx.score(mode === "bot" ? `${tally.w}:${tally.l}` : `${duo.x}:${duo.o}`);
+        ctx.score(mode !== "duo" ? `${tally.w}:${tally.l}` : `${duo.x}:${duo.o}`);
       }
       function showTurn() {
         const mark = turn === "X" ? `<b class="x">X</b>` : `<b class="o">O</b>`;
-        turnEl.innerHTML = mode === "bot" ? (turn === "X" ? `Твой ход ${mark}` : `Бот думает… ${mark}`) : `Ходит ${mark}`;
+        turnEl.innerHTML = mode !== "duo" ? (turn === "X" ? `Твой ход ${mark}` : `Бот думает… ${mark}`) : `Ходит ${mark}`;
       }
       function render() {
         cells.forEach((c, i) => {
@@ -101,20 +106,20 @@
         if (res) return finish(res);
         turn = turn === "X" ? "O" : "X";
         showTurn();
-        if (mode === "bot" && turn === "O") {
+        if (mode !== "duo" && turn === "O") {
           busy = true;
-          botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b)); }, 450);
+          botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 450);
         }
       }
       function human(i) {
-        if (!ctx.running || busy || b[i] || (mode === "bot" && turn !== "X")) return;
+        if (!ctx.running || busy || b[i] || (mode !== "duo" && turn !== "X")) return;
         put(i);
       }
       function finish(res) {
         if (res.line) res.line.forEach((i) => cells[i].classList.add("win"));
         boardEl.classList.add("end");
         let title, win;
-        if (mode === "bot") {
+        if (mode !== "duo") {
           if (res.w === "X") { tally.w++; title = "Ты выиграл! 🎉"; win = true; }
           else if (res.w === "O") { tally.l++; title = "Бот победил 🤖"; win = false; }
           else { tally.d++; title = "Ничья 🤝"; win = false; }
@@ -127,7 +132,7 @@
         }
         showTally();
         turnEl.textContent = "";
-        const text = mode === "bot" ? `Счёт: ты ${tally.w} · бот ${tally.l} · ничьих ${tally.d}` : `Счёт: X ${duo.x} · O ${duo.o} · ничьих ${duo.d}`;
+        const text = mode !== "duo" ? `Счёт: ты ${tally.w} · бот ${tally.l} · ничьих ${tally.d}` : `Счёт: X ${duo.x} · O ${duo.o} · ничьих ${duo.d}`;
         ctx.over({ title, text, win, noRecord: true, again: "Ещё раунд", delay: 700 });
       }
 
@@ -148,13 +153,14 @@
           render();
           showTally();
           showTurn();
-          if (mode === "bot" && turn === "O") {
+          if (mode !== "duo" && turn === "O") {
             busy = true;
-            botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b)); }, 550);
+            botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 550);
           }
         },
         pause() { clearTimeout(botT); },
-        resume() { if (mode === "bot" && turn === "O" && !winner(b)) { busy = true; botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b)); }, 400); } },
+        resume() { if (mode !== "duo" && turn === "O" && !winner(b)) { busy = true; botT = setTimeout(() => { busy = false; if (ctx.running) put(botMove(b, mode)); }, 400); } },
+        key(e) { const n = +e.key; if (n >= 1 && n <= 9) { human(n - 1); return true; } return false; },
         resize: fit,
         destroy() { clearTimeout(botT); },
       };

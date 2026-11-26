@@ -4,7 +4,14 @@
 Arcade.add({
   id: "snake", name: "Змейка", emoji: "🐍", color: "#3dff9c", scoreIcon: "🍎", realtime: true,
   desc: "Ешь фрукты, расти и не врезайся",
-  how: "Свайпай по полю или жми стрелки. Стены и собственный хвост — конец игры.",
+  how: "Свайпай по полю или жми стрелки. Собственный хвост — конец игры. Стены опасны на «Нормально» и «Хардкор».",
+  modes: [
+    { id: "easy", label: "Легко", sub: "медленно, сквозь стены" },
+    { id: "", label: "Нормально", sub: "классика" },
+    { id: "hard", label: "Хардкор", sub: "быстро и без пощады" },
+  ],
+  keys: "<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> или <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> — повороты · <kbd>P</kbd> — пауза",
+  tips: ["Не прижимайся к стенам — там легко запереть себя.", "Двигайся «змейкой» вдоль поля, когда хвост длинный.", "Можно нажать два поворота подряд — оба сработают.", "На «Легко» можно проходить сквозь стены и выходить с другой стороны."],
 
   create(ctx) {
     const N = 17;                                   // клеток по стороне
@@ -24,6 +31,9 @@ Arcade.add({
       <button type="button" data-d="right" aria-label="Вправо">▶</button></div>`;
 
     let snake, dir, queue, food, score, step, timer = 0, cell = 20;
+    // Скорость по сложности: начальная задержка хода, минимум и ускорение за фрукт
+    const SPEEDS = { easy: { start: 190, min: 110, d: 3, wrap: true }, "": { start: 150, min: 70, d: 4 }, hard: { start: 105, min: 50, d: 5 } };
+    const SP = () => SPEEDS[ctx.mode] || SPEEDS[""];
 
     function fit() {
       const { w, h } = ctx.size();
@@ -48,7 +58,7 @@ Arcade.add({
     function reset() {
       const m = N >> 1;
       snake = [[m, m], [m - 1, m], [m - 2, m]];
-      dir = "right"; queue = []; score = 0; step = 150;
+      dir = "right"; queue = []; score = 0; step = SP().start;
       placeFood();
     }
 
@@ -66,6 +76,7 @@ Arcade.add({
       if (queue.length) dir = queue.shift();
       const [dx, dy] = DIRS[dir];
       const head = [snake[0][0] + dx, snake[0][1] + dy];
+      if (SP().wrap) { head[0] = (head[0] + N) % N; head[1] = (head[1] + N) % N; } // сквозь стены
       const eat = head[0] === food.x && head[1] === food.y;
       const rest = eat ? snake : snake.slice(0, -1); // хвост уходит, если ничего не съели
       if (head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N || rest.some((s) => s[0] === head[0] && s[1] === head[1])) {
@@ -80,7 +91,7 @@ Arcade.add({
         ctx.score(score);
         ctx.sfx("pop");
         ctx.vibe(12);
-        step = Math.max(70, step - 4); // постепенно быстрее
+        step = Math.max(SP().min, step - SP().d); // постепенно быстрее
         if (snake.length === N * N) { draw(); return ctx.over({ score, win: true }); }
         placeFood();
       }
