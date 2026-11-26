@@ -30,10 +30,10 @@
   }
 
   // Обёртка над соединением: send / onData / onClose / close
-  function wrap(peer, conn, role) {
+  function wrap(peer, conn, role, ownsPeer = true) {
     const dataFns = [], closeFns = [];
     let closed = false;
-    const fireClose = () => { if (closed) return; closed = true; closeFns.forEach((f) => f()); try { peer.destroy(); } catch (e) { /* уже закрыт */ } };
+    const fireClose = () => { if (closed) return; closed = true; closeFns.forEach((f) => f()); if (ownsPeer) try { peer.destroy(); } catch (e) { /* уже закрыт */ } };
     conn.on("data", (m) => dataFns.forEach((f) => f(m)));
     conn.on("close", fireClose);
     conn.on("error", fireClose);
@@ -51,7 +51,7 @@
       send: (m) => { try { conn.open && conn.send(m); } catch (e) { /* связь пропала */ } },
       onData: (f) => dataFns.push((m) => { if (m && m.t !== "ping") f(m); }),
       onClose: (f) => closeFns.push(f),
-      close: () => { closeFns.length = 0; clearInterval(ping); closed = true; try { conn.close(); peer.destroy(); } catch (e) { /* ничего */ } },
+      close: () => { closeFns.length = 0; clearInterval(ping); closed = true; try { conn.close(); if (ownsPeer) peer.destroy(); } catch (e) { /* ничего */ } },
     };
   }
 
@@ -149,5 +149,5 @@
     });
   }
 
-  Arcade.Net = { connect };
+  Arcade.Net = { connect, lib: loadLib, peerId, wrap };
 })();
