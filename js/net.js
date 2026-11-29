@@ -37,19 +37,296 @@
       ...TURN,
     ],
   };
-  const newPeer = (id) => (id ? new window.Peer(id, { config: ICE }) : new window.Peer({ config: ICE }));
-  const WAIT = 25000; // сколько ждём соединения — через посредника бывает дольше
+  const WAIT = 40000; // сколько ждём соединения — с запасным каналом и посредником бывает дольше
   const NO_LINK = "Не получилось соединиться: сеть одного из вас не пускает прямое соединение. Попробуйте другую сеть (Wi-Fi ↔ мобильный интернет).";
 
+  /* ---------- Запасной «сервер знакомства» — публичные MQTT-брокеры ----------
+     Сервер PeerJS стоит за Cloudflare, а его в некоторых странах (Россия) режут.
+     Поэтому комната регистрируется ещё и на нескольких MQTT-брокерах (разные хостинги).
+     Через них игроки только обмениваются «визитками» WebRTC, сама игра идёт напрямую
+     или через посредника TURN — как и раньше. */
+  const BROKERS = [
+    "wss://broker.emqx.io:8084/mqtt",
+    "wss://broker.hivemq.com:8884/mqtt",
+    "wss://test.mosquitto.org:8081/mqtt",
+  ];
+  const TOPIC = "neon-arcade-v1/";
+  const rnd = () => Math.random().toString(36).slice(2, 10);
+  const later = (ms, f) => setTimeout(f, ms);
+  const flag = (k) => !!(window.Arcade && Arcade.Net && Arcade.Net[k]); // для проверок: отключить один из каналов
+
+  // Маленький MQTT-клиент поверх WebSocket (MQTT 3.1.1, только QoS 0 — нам хватает)
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const mStr = (s) => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+  const mLen = (n) => { const o = []; do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; o.push(d); } while (n); return o; };
+  const mPkt = (h, body) => new Uint8Array([h, ...mLen(body.length), ...body]);
+  function mqtt(url, onReady, onFail) {
+    const subs = new Map();
+    let ws = null, dead = false, ready = false, pid = 1, buf = new Uint8Array(0), ping = 0;
+    const c = {
+      onLost: null,
+      sub(topic, fn) { subs.set(topic, fn); raw(mPkt(0x82, [pid >> 8, pid & 255, ...mStr(topic), 0])); pid = (pid % 60000) + 1; },
+      pub(topic, obj) { raw(mPkt(0x30, [...mStr(topic), ...enc.encode(JSON.stringify(obj))])); },
+      close() { dead = true; clearTimeout(timer); clearInterval(ping); try { ws.close(); } catch (e) { /* ничего */ } },
+    };
+    const raw = (b) => { try { if (ws && ws.readyState === 1) ws.send(b); } catch (e) { /* связь пропала */ } };
+    const fail = () => {
+      if (dead) return;
+      c.close();
+      if (ready) { if (c.onLost) c.onLost(); } else onFail();
+    };
+    const timer = later(8000, fail); // брокер молчит — считаем недоступным
+    try { ws = new WebSocket(url, ["mqtt"]); } catch (e) { later(0, fail); return c; }
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => raw(mPkt(0x10, [...mStr("MQTT"), 4, 2, 0, 60, ...mStr("na-" + rnd())])); // CONNECT, чистая сессия, keepalive 60 с
+    ws.onclose = fail;
+    ws.onerror = fail;
+    ws.onmessage = (ev) => {
+      const add = new Uint8Array(ev.data), nb = new Uint8Array(buf.length + add.length);
+      nb.set(buf); nb.set(add, buf.length); buf = nb;
+      // В одном кадре может быть несколько пакетов — разбираем по очереди
+      while (buf.length >= 2) {
+        let rem = 0, mul = 1, i = 1, b;
+        do { if (i >= buf.length) return; b = buf[i++]; rem += (b & 127) * mul; mul *= 128; } while (b & 128);
+        if (buf.length < i + rem) return;
+        const head = buf[0], body = buf.subarray(i, i + rem);
+        buf = buf.slice(i + rem);
+        const type = head >> 4;
+        if (type === 2) { // CONNACK
+          if (body[1] !== 0) return fail();
+          ready = true; clearTimeout(timer);
+          ping = setInterval(() => raw(new Uint8Array([0xc0, 0])), 30000);
+          onReady(c);
+        } else if (type === 3) { // PUBLISH
+          const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl));
+          const off = 2 + tl + ((head >> 1) & 3 ? 2 : 0);
+          let m = null;
+          try { m = JSON.parse(dec.decode(body.subarray(off))); } catch (e) { /* чужой мусор */ }
+          const fn = subs.get(topic);
+          if (m && fn) fn(m);
+        }
+      }
+    };
+    return c;
+  }
+
+  // Ждём, пока WebRTC соберёт свои адреса (не дольше 3 с), — шлём «визитку» одним сообщением
+  const gathered = (pc) => new Promise((res) => {
+    if (pc.iceGatheringState === "complete") return res();
+    const t = later(3000, res);
+    pc.addEventListener("icegatheringstatechange", () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+  });
+
+  // Соединение через запасной канал — с теми же методами, что у соединения PeerJS
+  function rtcConn(pc, peer) {
+    const ev = {};
+    const emit = (k, a) => (ev[k] || []).slice().forEach((f) => f(a));
+    let dc = null, closed = false;
+    const c = {
+      peer, open: false,
+      on(k, f) { (ev[k] = ev[k] || []).push(f); return c; },
+      send(m) { if (dc && dc.readyState === "open") dc.send(JSON.stringify(m)); },
+      close() {
+        if (closed) return;
+        closed = true; c.open = false;
+        try { if (dc) dc.close(); pc.close(); } catch (e) { /* ничего */ }
+        emit("close");
+      },
+      attach(ch) {
+        dc = ch;
+        ch.onopen = () => { if (!closed) { c.open = true; emit("open"); } };
+        ch.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } emit("data", m); };
+        ch.onclose = () => c.close();
+      },
+    };
+    pc.addEventListener("connectionstatechange", () => { if (pc.connectionState === "failed" || pc.connectionState === "closed") c.close(); });
+    return c;
+  }
+
+  /* «Двойной» Peer: снаружи выглядит как Peer из PeerJS (on / connect / destroy),
+     внутри — PeerJS плюс MQTT-брокеры. Хозяин слушает везде сразу.
+     Гость сначала пробует PeerJS, а если там комнаты нет или сервер недоступен — MQTT.
+     Пробуем по очереди, чтобы у хозяина не появлялось двух соединений от одного гостя. */
+  function newPeer(id) {
+    const ev = {};
+    const emit = (k, a) => (ev[k] || []).slice().forEach((f) => f(a));
+    const me = id || "g-" + rnd();
+    let opened = false, destroyed = false, pj = null, pjOk = false, pjDead = true, mqTrying = 0;
+    const mq = [], pending = [], conns = new Set(), seen = new Set();
+    const hp = {
+      id: me,
+      get destroyed() { return destroyed; },
+      on(k, f) { (ev[k] = ev[k] || []).push(f); return hp; },
+      reconnect() { /* переподключение делаем сами */ },
+      connect,
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        try { if (pj) pj.destroy(); } catch (e) { /* ничего */ }
+        mq.forEach((c) => c.close());
+        pending.slice().forEach((p) => p.close());
+        conns.forEach((c) => c.close());
+      },
+    };
+    const open = () => { if (!opened && !destroyed) { opened = true; emit("open", me); } };
+    const check = () => {
+      pending.slice().forEach((p) => p.check());
+      if (!opened && !destroyed && pjDead && !mq.length && !mqTrying) emit("error", { type: "network" });
+    };
+
+    // --- PeerJS ---
+    if (window.Peer && !flag("noPeerJs")) {
+      try {
+        pj = id ? new window.Peer(id, { config: ICE }) : new window.Peer({ config: ICE });
+        pjDead = false;
+        later(7000, () => { if (!pjOk && !destroyed && !pjDead) { pjDead = true; check(); pending.slice().forEach((p) => p.pjNo()); } }); // сервер молчит — не ждём
+        pj.on("open", () => { if (destroyed) return; pjOk = true; pjDead = false; open(); pending.slice().forEach((p) => p.go()); });
+        pj.on("connection", (c) => { if (!destroyed) emit("connection", c); });
+        pj.on("disconnected", () => { if (!destroyed) try { pj.reconnect(); } catch (e) { /* не вышло */ } });
+        pj.on("error", (e) => {
+          if (destroyed) return;
+          if (e.type === "unavailable-id") return emit("error", e); // код занят — пусть возьмут другой
+          if (e.type === "peer-unavailable") { pending.slice().forEach((p) => p.pjNo()); return; }
+          if (!pjOk && !pjDead) { pjDead = true; check(); pending.slice().forEach((p) => p.pjNo()); } // сервер PeerJS недоступен
+        });
+      } catch (e) { pjDead = true; pj = null; }
+    }
+
+    // --- MQTT ---
+    const onSig = (m) => {
+      if (m.t === "offer" && id && m.cid && m.from && !seen.has(m.cid)) { seen.add(m.cid); answer(m); }
+      else if (m.t === "answer") pending.slice().forEach((p) => p.answer(m));
+    };
+    const startBroker = (url) => {
+      mqTrying++;
+      const c = mqtt(url, () => {
+        mqTrying--;
+        if (destroyed) return c.close();
+        mq.push(c);
+        c.sub(TOPIC + me, onSig);
+        open();
+        pending.slice().forEach((p) => p.go());
+      }, () => { mqTrying--; check(); });
+      c.onLost = () => {
+        const i = mq.indexOf(c);
+        if (i >= 0) mq.splice(i, 1);
+        if (id) later(3000, () => { if (!destroyed) startBroker(url); }); // хозяин переподключается
+      };
+    };
+    if (window.RTCPeerConnection && window.WebSocket && !flag("noMqtt")) BROKERS.forEach(startBroker);
+    later(0, check); // если вообще ничего не запустилось
+
+    // Хозяин: пришла «визитка» гостя — отвечаем своей
+    async function answer(m) {
+      const pc = new RTCPeerConnection(ICE);
+      const conn = rtcConn(pc, m.from);
+      conns.add(conn);
+      conn.on("close", () => conns.delete(conn));
+      pc.ondatachannel = (e) => conn.attach(e.channel);
+      try {
+        await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
+        await pc.setLocalDescription(await pc.createAnswer());
+        await gathered(pc);
+        if (destroyed) return conn.close();
+        const msg = { t: "answer", cid: m.cid, sdp: pc.localDescription.sdp };
+        mq.forEach((c) => c.pub(TOPIC + m.from, msg));
+      } catch (e) { return conn.close(); }
+      emit("connection", conn);
+      later(WAIT, () => { if (!conn.open) conn.close(); }); // гость так и не дошёл
+    }
+
+    // Гость: соединение с хозяином
+    function connect(target, opts) {
+      const hev = {};
+      const hemit = (k, a) => (hev[k] || []).slice().forEach((f) => f(a));
+      let stage = flag("noPeerJs") ? "mq" : "pj", cur = null, won = null, done = false, pjTimer = 0, mqTimer = 0, answered = false, sent = false, pc = null, offer = null;
+      const cid = rnd();
+      const h = {
+        peer: target,
+        get open() { return !!(won && won.open); },
+        on(k, f) { (hev[k] = hev[k] || []).push(f); return h; },
+        send(m) { if (won) won.send(m); },
+        close() { stop(); if (won) won.close(); else if (cur) try { cur.close(); } catch (e) { /* ничего */ } },
+      };
+      const stop = () => { done = true; clearTimeout(pjTimer); clearTimeout(mqTimer); const i = pending.indexOf(h); if (i >= 0) pending.splice(i, 1); };
+      const win = (c) => {
+        if (done || won) return;
+        won = c; stop();
+        c.on("data", (d) => hemit("data", d));
+        c.on("close", () => hemit("close"));
+        c.on("error", (e) => hemit("error", e));
+        hemit("open");
+      };
+      const toMq = () => {
+        if (stage !== "pj" || done) return;
+        stage = "mq"; clearTimeout(pjTimer);
+        if (cur) { const c = cur; cur = null; try { c.close(); } catch (e) { /* ничего */ } }
+        h.go(); h.check();
+      };
+      h.pjNo = () => { if (stage === "pj") toMq(); };
+      h.go = () => {
+        if (done || won) return;
+        if (stage === "pj") {
+          if (pjDead) return toMq();
+          if (!pjOk || cur) return;
+          const my = (cur = pj.connect(target, opts));
+          my.on("open", () => { if (cur === my) win(my); else my.close(); });
+          my.on("error", () => { if (cur === my) toMq(); });
+          pjTimer = later(12000, toMq); // нашлась, но не соединилась — пробуем другой путь
+          return;
+        }
+        if (stage !== "mq" || !mq.length) return;
+        if (!pc) {
+          pc = new RTCPeerConnection(ICE);
+          const my = (cur = rtcConn(pc, target));
+          conns.add(my);
+          my.attach(pc.createDataChannel("arcade", { ordered: true }));
+          my.on("open", () => win(my));
+          pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => gathered(pc)).then(() => {
+            if (done) return;
+            offer = { t: "offer", cid, from: me, sdp: pc.localDescription.sdp };
+            h.go();
+          }).catch(() => { if (!done) { stop(); emit("error", { type: "webrtc" }); } });
+          return;
+        }
+        if (!offer || answered) return;
+        mq.forEach((c) => c.pub(TOPIC + target, offer)); // на все брокеры — хозяин отсеет повторы
+        if (!sent) { sent = true; mqTimer = later(10000, () => { if (!answered) { stage = "none"; h.check(); } }); }
+      };
+      h.answer = (m) => {
+        if (m.cid !== cid || answered || !pc || done) return;
+        answered = true; clearTimeout(mqTimer);
+        pc.setRemoteDescription({ type: "answer", sdp: m.sdp }).catch(() => { /* ничего */ });
+      };
+      h.check = () => {
+        if (done || won) return;
+        // Комнаты нет ни в одном канале (или каналы недоступны)
+        if (stage === "none" || (stage === "mq" && !mq.length && !mqTrying)) {
+          stop();
+          if (cur) cur.close();
+          emit("error", { type: "peer-unavailable" });
+        }
+      };
+      pending.push(h);
+      later(0, () => h.go());
+      return h;
+    }
+
+    return hp;
+  }
+
+  const LOCAL_LIB = "js/vendor/peerjs.min.js?v=1.5.4"; // своя копия — не зависим от CDN
   let libP = null;
+  // Грузит PeerJS. Если не вышло — не страшно: остаётся запасной канал MQTT
   function loadLib() {
     if (window.Peer) return Promise.resolve();
     if (!libP) {
-      libP = new Promise((res, rej) => {
+      const all = [LOCAL_LIB, ...LIBS];
+      libP = new Promise((res) => {
         const tryLoad = (i) => {
-          if (i >= LIBS.length) { libP = null; return rej(new Error("lib")); }
+          if (i >= all.length) { libP = null; return res(); }
           const s = document.createElement("script");
-          s.src = LIBS[i];
+          s.src = all[i];
           s.onload = () => res();
           s.onerror = () => { s.remove(); tryLoad(i + 1); };
           document.head.append(s);
