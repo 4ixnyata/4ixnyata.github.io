@@ -7,46 +7,45 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="Неоновая аркада: змейка, сапёр, блоки, 2048, платформер, тир и другие мини-игры прямо в браузере">
+  <meta name="apple-mobile-web-app-title" content="Аркада">
+  <meta name="description" content="Неоновая аркада: 27 мини-игр, игры с друзьями по сети, музыка и рейтинг — прямо в браузере">
   <title>Аркада 🕹️</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕹️</text></svg>">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Nunito:wght@600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <!-- Фон: неоновый закат и бегущая сетка -->
   <div class="bg" aria-hidden="true"><div class="sun"></div><div class="grid"></div></div>
 
-  <!-- Плеер сверху: в меню виден всегда, в игре — по кнопке 🎵 -->
-  <div id="player" class="player">
-    <div class="pl-row">
-      <button class="pl-btn pl-prev" type="button" aria-label="Предыдущий трек">⏮</button>
-      <button class="pl-btn pl-play" type="button" aria-label="Играть">▶</button>
-      <button class="pl-btn pl-next" type="button" aria-label="Следующий трек">⏭</button>
-      <button class="pl-info" type="button"><b class="pl-title">Музыка</b><small class="pl-artist"></small></button>
-      <input class="pl-vol pc-only" type="range" min="0" max="1" step="0.05" aria-label="Громкость">
-      <button class="pl-btn pl-more" type="button" aria-label="Список треков">☰</button>
-    </div>
-    <div class="pl-prog"><i></i></div>
-    <div class="pl-menu" hidden>
-      <ul class="pl-tracks"></ul>
-      <label class="pl-add">➕ Добавить свою музыку<input class="pl-file" type="file" accept="audio/*" multiple hidden></label>
-      <p class="pl-note">Свои треки сохраняются только в этом браузере</p>
-    </div>
-  </div>
-
-  <!-- Главное меню: карточки игр собираются из js -->
+  <!-- Главная: четыре раздела (наполняет js/app.js) -->
   <main id="home" class="home">
-    <header class="hero">
-      <button id="sound" class="icon-btn sound" type="button" aria-label="Звук">🔊</button>
-      <h1 class="logo">АРКАДА</h1>
-      <p class="tag">рекорды сохраняются · залипай с телефона</p>
-    </header>
-    <nav id="cards" class="cards" aria-label="Игры"></nav>
-    <p class="foot">insert coin 🪙</p>
+    <section class="tab" data-tab="games">
+      <header class="hero">
+        <button id="sound" class="icon-btn sound" type="button" aria-label="Звук">🔊</button>
+        <h1 class="logo">АРКАДА</h1>
+        <p class="tag">игры · музыка · рейтинг</p>
+      </header>
+      <div class="h-tools"></div>
+      <div class="h-rows"></div>
+      <nav id="cards" class="cards" aria-label="Игры"></nav>
+      <p class="foot">insert coin 🪙</p>
+    </section>
+    <section class="tab" data-tab="music" hidden></section>
+    <section class="tab" data-tab="top" hidden></section>
+    <section class="tab" data-tab="me" hidden></section>
   </main>
+
+  <!-- Мини-плеер (снизу; в игре — по кнопке 🎵) -->
+  <div id="player" class="player" hidden></div>
+  <!-- Большой плеер «Сейчас играет» -->
+  <div id="fullplayer" class="fp" hidden></div>
+  <!-- Нижнее меню -->
+  <nav id="tabbar" class="tabbar" aria-label="Разделы"></nav>
 
   <!-- Экран игры: верхняя панель, поле, кнопки управления -->
   <section id="game" class="game" hidden>
@@ -67,7 +66,7 @@
   </section>
 
   <!-- Порядок скриптов = порядок карточек в меню -->
-  <script src="js/core.js?v=8"></script>
+  <script src="js/core.js?v=9"></script>
   <script src="js/net.js?v=12"></script>
   <script src="js/games/pixelrun.js?v=8"></script>
   <script src="js/games/snake.js?v=8"></script>
@@ -98,5 +97,7 @@
   <script src="js/games/checkers.js?v=1"></script>
   <script src="js/games/nardy.js?v=1"></script>
   <script src="js/games/salon.js?v=1"></script>
+  <script src="js/cloud.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
 </body>
 </html>
