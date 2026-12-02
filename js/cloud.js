@@ -203,6 +203,7 @@
     if (!snap.exists) return [];
     return Object.entries(snap.data()).map(([uid, r]) => ({ uid, ...r })).filter((r) => typeof r.s === "number");
   };
+  Cloud._dbg = { dirty, get live() { return !!unsub; } }; // для проверок
   Cloud.saveProfile = () => { dirty.add("profile"); push(true).then(() => pushBoards()); };
 
   /* ---------- Вход ---------- */
