@@ -67,7 +67,6 @@
      Изменения с другого устройства прилетают сразу (onSnapshot). */
   let syncing = false, pushT = 0, unsub = null;
   const dirty = new Set();          // что изменилось здесь и ещё не отправлено
-  const touched = {};               // когда ключ меняли здесь (свежее облака не трогаем)
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function localData() {
     const all = store.all(), o = {};
@@ -99,7 +98,7 @@
     try {
       for (const [k, v] of Object.entries(data || {})) {
         if (LOCAL.test(k)) continue;
-        if (Date.now() - (touched[k] || 0) < 8000 || dirty.has(k)) continue; // здесь новее — ждём отправки
+        if (dirty.has(k)) continue; // здесь изменили и ещё не отправили — своё новее
         const mine = store.get(k, null);
         let nv = v;
         if (k.startsWith("best-")) { if (typeof v !== "number" || !better(k, v, mine)) continue; }
@@ -185,7 +184,6 @@
     if (!Cloud.user || store.quiet) return;
     const k = e.detail.k;
     if (LOCAL.test(k)) return;
-    touched[k] = Date.now();
     dirty.add(k);
     if (k.startsWith("best-")) pushBoards(k);
     push();
