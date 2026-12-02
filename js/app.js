@@ -293,7 +293,7 @@
   /* =====================================================================
      YouTube: поиск (YouTube Data API) и плеер (официальный IFrame API)
      ===================================================================== */
-  const YT_KEY = "AIzaSyAPKAOfW80MDR2P1-vpIUXYLVUBQvREu30"; // ключ проекта Firebase (публичный, ограничен сайтом)
+  const YT_KEY = "AIzaSyBZIctgt2QEwPlTWVMgDwQ_R1QXykTqIoE"; // ключ YouTube: работает только на 4ixnyata.github.io
   const decode = (s) => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; };
   const isoDur = (s) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || "") || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
   // «Исполнитель - Песня (Official Video)» → { artist, title }
