@@ -22,7 +22,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const V = "10.12.2";
   // Эти ключи — настройки конкретного устройства, в облако не отправляем
-  const LOCAL = /^(sound|tab|mus-|top-|recent$)/;
+  const LOCAL = /^(sound|tab|mus-|top-|recent$|sync-uid$)/;
 
   const Cloud = { enabled: !!FIREBASE, user: null, board: () => Promise.resolve([]), renderAccount() {}, saveProfile() {} };
   Arcade.Cloud = Cloud;
@@ -62,26 +62,62 @@
     return d && d.lower ? a < b : a > b;
   };
 
-  /* ---------- Синхронизация ---------- */
-  let syncing = false, pushT = 0;
+  /* ---------- Синхронизация ----------
+     В облако уходят только изменённые ключи (merge) — два устройства не затирают друг друга.
+     Изменения с другого устройства прилетают сразу (onSnapshot). */
+  let syncing = false, pushT = 0, unsub = null;
+  const dirty = new Set();          // что изменилось здесь и ещё не отправлено
+  const touched = {};               // когда ключ меняли здесь (свежее облака не трогаем)
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function localData() {
     const all = store.all(), o = {};
     for (const k in all) if (!LOCAL.test(k)) o[k] = all[k];
     return o;
   }
-  async function pull(uid) {
-    const snap = await db.collection("users").doc(uid).get();
-    const cloud = snap.exists ? snap.data() : null;
+  // Ключ трека / плейлиста — для объединения при первом входе на устройстве
+  const tk = (t) => (t.aid ? "a:" + t.aid : t.yt ? "y:" + t.yt : "f:" + t.src);
+  function union(k, cloudV, mine) {
+    if (k === "likes" && Array.isArray(cloudV) && Array.isArray(mine)) {
+      const seen = new Set(cloudV.map(tk));
+      return cloudV.concat(mine.filter((t) => !seen.has(tk(t))));
+    }
+    if (k === "playlists" && Array.isArray(cloudV) && Array.isArray(mine)) {
+      const out = cloudV.map((p) => ({ ...p, tracks: (p.tracks || []).slice() }));
+      mine.forEach((p) => {
+        const c = out.find((x) => x.name === p.name);
+        if (!c) out.push(p);
+        else { const seen = new Set(c.tracks.map(tk)); (p.tracks || []).forEach((t) => { if (!seen.has(tk(t))) c.tracks.push(t); }); }
+      });
+      return out;
+    }
+    return cloudV;
+  }
+  // Применить данные из облака. first — первый вход на этом устройстве (объединяем, а не заменяем)
+  function apply(data, first) {
+    let changed = false;
     store.quiet = true;
     try {
-      if (cloud && cloud.data) {
-        for (const [k, v] of Object.entries(cloud.data)) {
-          const mine = store.get(k, null);
-          if (k.startsWith("best-")) { if (typeof v === "number" && better(k, v, mine)) store.set(k, v); }
-          else if (mine === null || JSON.stringify(mine) !== JSON.stringify(v)) store.set(k, v); // облако главнее
-        }
+      for (const [k, v] of Object.entries(data || {})) {
+        if (LOCAL.test(k)) continue;
+        if (Date.now() - (touched[k] || 0) < 8000 || dirty.has(k)) continue; // здесь новее — ждём отправки
+        const mine = store.get(k, null);
+        let nv = v;
+        if (k.startsWith("best-")) { if (typeof v !== "number" || !better(k, v, mine)) continue; }
+        else if (first && mine !== null) nv = union(k, v, mine);
+        if (!same(mine, nv)) { store.set(k, nv); changed = true; if (first && !same(nv, v)) dirty.add(k); }
       }
-      // Ник/аватар: из облака, если локально не задано
+    } finally { store.quiet = false; }
+    return changed;
+  }
+  async function pull(uid) {
+    const ref = db.collection("users").doc(uid);
+    const snap = await ref.get();
+    const cloud = snap.exists ? snap.data() : null;
+    const first = store.get("sync-uid", null) !== uid;
+    apply(cloud && cloud.data, first);
+    // Ник/аватар: из облака, если локально не задано
+    store.quiet = true;
+    try {
       const p = store.get("profile", null);
       if (cloud && (cloud.nick || cloud.avatar) && (!p || !p.nick)) store.set("profile", { nick: cloud.nick || "", avatar: cloud.avatar || (p && p.avatar) || "😎" });
       else if (!p || !p.nick) {
@@ -89,22 +125,47 @@
         store.set("profile", { nick: name, avatar: (p && p.avatar) || "😎" });
       }
     } finally { store.quiet = false; }
+    // Первый вход на устройстве: отправляем всё своё; дальше — только изменения
+    if (first) Object.keys(localData()).forEach((k) => dirty.add(k));
+    dirty.add("profile");
     await push(true);
+    store.set("sync-uid", uid);
     await pushBoards();
     Arcade.rerender && Arcade.rerender();
+    // Живые обновления с других устройств
+    if (unsub) unsub();
+    unsub = ref.onSnapshot((s) => {
+      if (!s.exists || s.metadata.hasPendingWrites) return;
+      const d = s.data();
+      if (apply(d.data, false)) {
+        const k = store.get("tab", "games");
+        if (!document.documentElement.classList.contains("in-game") && !document.querySelector(".sheet") && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) {
+          Arcade.rerender && Arcade.rerender();
+          if (k === "music") Arcade.toast && Arcade.toast("☁️ Обновлено с другого устройства");
+        }
+      }
+    }, (e) => console.warn("snapshot", e));
   }
   async function push(now) {
     if (!Cloud.user) return;
     clearTimeout(pushT);
     const go = async () => {
+      if (!Cloud.user || !dirty.size) return;
+      const keys = [...dirty];
+      dirty.clear();
       const p = Arcade.profile();
+      const data = {};
+      keys.forEach((k) => { const v = store.get(k, null); if (v !== null && !LOCAL.test(k)) data[k] = v; });
       try {
-        await db.collection("users").doc(Cloud.user.uid).set({ nick: p.nick || "", avatar: p.avatar || "", data: localData(), at: Date.now() });
-      } catch (e) { console.warn("cloud push", e); }
+        await db.collection("users").doc(Cloud.user.uid).set({ nick: p.nick || "", avatar: p.avatar || "", data, at: Date.now() }, { merge: true });
+      } catch (e) { keys.forEach((k) => dirty.add(k)); console.warn("cloud push", e); } // не ушло — попробуем позже
     };
     if (now) return go();
-    pushT = setTimeout(go, 2500);
+    pushT = setTimeout(go, 1500);
   }
+  // Перед закрытием страницы — отправить, что успели
+  addEventListener("pagehide", () => { if (dirty.size) push(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && dirty.size) push(true); });
   // Отправить свои рекорды во все таблицы, где они лучше облачных
   async function pushBoards(only) {
     if (!Cloud.user) return;
@@ -124,12 +185,15 @@
     if (!Cloud.user || store.quiet) return;
     const k = e.detail.k;
     if (LOCAL.test(k)) return;
+    touched[k] = Date.now();
+    dirty.add(k);
     if (k.startsWith("best-")) pushBoards(k);
     push();
   });
 
   async function onUser(u) {
     Cloud.user = u;
+    if (!u && unsub) { unsub(); unsub = null; }
     if (u) { try { syncing = true; rerenderAcc(); await pull(u.uid); } catch (e) { console.warn("pull", e); } finally { syncing = false; } }
     rerenderAcc();
     Arcade.rerender && Arcade.rerender();
@@ -141,7 +205,7 @@
     if (!snap.exists) return [];
     return Object.entries(snap.data()).map(([uid, r]) => ({ uid, ...r })).filter((r) => typeof r.s === "number");
   };
-  Cloud.saveProfile = () => { push(true).then(() => pushBoards()); };
+  Cloud.saveProfile = () => { dirty.add("profile"); push(true).then(() => pushBoards()); };
 
   /* ---------- Вход ---------- */
   const ERR = {

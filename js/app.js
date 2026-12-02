@@ -190,11 +190,11 @@
   const playable = (t) => t.is_streamable !== false && !t.is_delete;
 
   const PRESETS = ["MADK1D", "Дора", "Deltarune OST", "Undertale OST", "OG Buda", "FEDUK", "Хиты 2026", "Фонк"];
-  const GENRES = [
-    ["Hip-Hop/Rap", "🎤 Хип-хоп"], ["Electronic", "⚡ Электроника"], ["Pop", "🍭 Поп"], ["Lo-Fi", "☕ Lo-Fi"],
-    ["Rock", "🎸 Рок"], ["R&B/Soul", "💜 R&B"], ["House", "🏠 House"], ["Trap", "🔥 Трэп"], ["Techno", "🌀 Техно"],
-    ["Dubstep", "💥 Дабстеп"], ["Drum & Bass", "🥁 DnB"], ["Latin", "💃 Латино"], ["Ambient", "🌙 Эмбиент"],
-    ["Alternative", "🎧 Альтернатива"], ["Jazz", "🎷 Джаз"], ["Classical", "🎻 Классика"], ["Soundtrack", "🎬 Саундтреки"], ["Metal", "🤘 Метал"],
+  // Жанры и настроение: название → что искать на YouTube
+  const MOODS = [
+    ["🎤 Русский рэп", "русский рэп новинки"], ["🌑 Фонк", "phonk"], ["🎮 Саундтреки игр", "video game ost"], ["☕ Lo-Fi", "lofi hip hop"],
+    ["🍭 Поп", "русская поп музыка хиты"], ["🎸 Рок", "русский рок"], ["💔 Грустное", "грустные песни"], ["🔥 Тренды TikTok", "тренды тикток песни"],
+    ["🎹 Ремиксы", "ремиксы хиты"], ["🌙 Спокойное", "спокойная музыка для души"], ["🕹️ 8-бит", "8 bit chiptune music"], ["🎬 Аниме", "anime opening"],
   ];
 
   // Нравится / плейлисты — в store (значит, синхронизируются с облаком)
@@ -294,6 +294,8 @@
      YouTube: поиск (YouTube Data API) и плеер (официальный IFrame API)
      ===================================================================== */
   const YT_KEY = "AIzaSyBZIctgt2QEwPlTWVMgDwQ_R1QXykTqIoE"; // ключ YouTube: работает только на 4ixnyata.github.io
+  // Ключ привязан к сайту: браузер обязательно должен сообщить YouTube, с какого сайта запрос
+  const YTF = { referrerPolicy: "strict-origin-when-cross-origin" };
   const decode = (s) => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; };
   const isoDur = (s) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || "") || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
   // «Исполнитель - Песня (Official Video)» → { artist, title }
@@ -319,7 +321,7 @@
     const c = ytCache.get(key);
     if (c) return c;
     const p = new URLSearchParams({ part: "snippet", type: "video", videoEmbeddable: "true", maxResults: "25", relevanceLanguage: "ru", q, key: YT_KEY });
-    const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + p);
+    const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + p, YTF);
     const j = await r.json();
     if (!r.ok) {
       const reason = j && j.error && (j.error.errors && j.error.errors[0] && j.error.errors[0].reason || j.error.status);
@@ -330,7 +332,7 @@
     // Длительность — отдельным дешёвым запросом
     let durs = {};
     try {
-      const r2 = await fetch("https://www.googleapis.com/youtube/v3/videos?" + new URLSearchParams({ part: "contentDetails", id: items.map((it) => it.id.videoId).join(","), key: YT_KEY }));
+      const r2 = await fetch("https://www.googleapis.com/youtube/v3/videos?" + new URLSearchParams({ part: "contentDetails", id: items.map((it) => it.id.videoId).join(","), key: YT_KEY }), YTF);
       const j2 = await r2.json();
       (j2.items || []).forEach((v) => { durs[v.id] = isoDur(v.contentDetails && v.contentDetails.duration); });
     } catch (e) { /* без длительности тоже ок */ }
@@ -342,6 +344,31 @@
     ytCache.set(key, list);
     return list;
   }
+
+  // Чарт популярной музыки (1 единица лимита вместо 100 у поиска), кэш на 6 часов
+  async function ytChart() {
+    const k = "__chart";
+    try { const c = JSON.parse(localStorage.getItem("ytc:" + k)); if (c && c.v && Date.now() - c.t < 6 * 3600e3) return c.v; } catch (e) { /* ничего */ }
+    const p = new URLSearchParams({ part: "snippet,contentDetails", chart: "mostPopular", videoCategoryId: "10", regionCode: "RU", maxResults: "30", key: YT_KEY });
+    const r = await fetch("https://www.googleapis.com/youtube/v3/videos?" + p, YTF);
+    const j = await r.json();
+    if (!r.ok) { const e = new Error("yt"); e.reason = (j && j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || ""; throw e; }
+    const list = (j.items || []).map((v) => {
+      const s = v.snippet, th = s.thumbnails || {};
+      const { title, artist } = cleanYT(s.title, s.channelTitle);
+      return { yt: v.id, title, artist, art: (th.high || th.medium || th.default || {}).url || "", dur: isoDur(v.contentDetails && v.contentDetails.duration) };
+    });
+    ytCache.set(k, list);
+    return list;
+  }
+  // «Недавно слушал»: последние 30 треков из интернета
+  let histKey = "";
+  Music.on(() => {
+    const t = Music.current;
+    if (!t || !online(t) || !Music.playing || tkey(t) === histKey) return;
+    histKey = tkey(t);
+    store.set("mus-hist", [slim(t), ...store.get("mus-hist", []).filter((x) => tkey(x) !== histKey)].slice(0, 30));
+  });
 
   // Плеер YouTube: невидимый, пока закрыт большой плеер; в большом плеере — вместо обложки
   const YTP = (() => {
@@ -418,20 +445,13 @@
 
   const MusicTab = (() => {
     const box = $('[data-tab="music"]', home);
-    box.innerHTML = `<header class="sec-head"><h1>Музыка</h1><p>YouTube + Audius: ищи что угодно</p></header>
+    box.innerHTML = `<header class="sec-head"><h1>Музыка</h1><p>вся музыка YouTube — ищи что угодно</p></header>
       <label class="search"><span>🔍</span><input type="search" placeholder="Песня или исполнитель…" enterkeyhint="search" autocomplete="off"></label>
       <div class="seg"><button type="button" data-v="home">🔥 Главная</button><button type="button" data-v="mine">❤️ Моё</button></div>
       <div class="m-body"></div>`;
     const input = $("input", box), body = $(".m-body", box);
-    let view = store.get("mus-view", "home"), genre = "", sTimer = 0, sReq = 0;
-    const cache = {};
-    async function cached(key, fn) {
-      const c = cache[key];
-      if (c && Date.now() - c.t < 10 * 60e3) return c.v;
-      const v = await fn();
-      cache[key] = { v, t: Date.now() };
-      return v;
-    }
+    let view = store.get("mus-view", "home"), sTimer = 0, sReq = 0;
+    if (view !== "home" && view !== "mine") view = "home";
 
     $(".seg", box).addEventListener("click", (e) => {
       const b = e.target.closest("button");
@@ -444,94 +464,47 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) { clearTimeout(sTimer); input.blur(); search(input.value.trim(), true); } });
     input.addEventListener("input", () => {
       clearTimeout(sTimer);
-      sTimer = setTimeout(() => { if (input.value.trim()) search(input.value.trim()); else render(); }, 350);
+      // Ищем, когда перестали печатать: у YouTube дневной лимит поисков
+      sTimer = setTimeout(() => { if (input.value.trim().length >= 2) search(input.value.trim()); else if (!input.value.trim()) render(); }, 1200);
     });
 
     const loading = () => el("div", "m-load", "<i></i><i></i><i></i>");
-    function fail(where, retry) {
-      const p = el("div", "m-fail", `<p>Не удалось загрузить музыку 😕<br><small>Проверь интернет. Если ты в России — Audius может открываться только через VPN.</small></p><button type="button" class="btn ghost">Ещё раз</button>`);
+    // Понятное сообщение об ошибке YouTube + кнопка «Ещё раз»
+    function ytFail(where, e, retry) {
+      const r = (e && e.reason) || "";
+      const txt = /quota|dailyLimit|rateLimit/i.test(r) ? "Лимит поиска YouTube на сегодня закончился — попробуй завтра. То, что уже искали, работает."
+        : /accessNotConfigured|SERVICE_DISABLED|BLOCKED|forbidden|PERMISSION|keyInvalid|ipRefererBlocked/i.test(r) ? "YouTube отказал в доступе 😕 Обнови страницу."
+          : "YouTube не отвечает 😕 Проверь интернет (в России может понадобиться VPN).";
+      const p = el("div", "m-fail", `<p>${txt}</p><button type="button" class="btn ghost">Ещё раз</button>`);
       $("button", p).addEventListener("click", retry);
       where.replaceChildren(p);
     }
 
-    async function search(q, now) {
+    function search(q, now) {
       const my = ++sReq;
       view = "search";
       $$(".seg button", box).forEach((b) => b.classList.remove("on"));
       body.innerHTML = "";
-      const ys = el("section", "m-sec", "<h3>▶️ YouTube</h3>");
-      const yh = el("div");
-      ys.append(yh);
-      const as = el("section", "m-sec", "<h3>🎧 Audius</h3>");
-      const ah = el("div");
-      ah.append(loading());
-      as.append(ah);
-      body.append(ys, as);
-      // YouTube: из кэша сразу, иначе — когда перестали печатать (лимит запросов в день)
-      const ytGo = () => {
+      const holder = el("div");
+      holder.append(loading());
+      body.append(holder);
+      const go = () => {
         if (my !== sReq) return;
-        yh.replaceChildren(loading());
+        holder.replaceChildren(loading());
         ytSearch(q).then((list) => {
-          if (my !== sReq) return;
-          yh.replaceChildren(trackList(list, "YouTube: " + q, { empty: "Ничего не нашлось" }));
-        }).catch((e) => {
-          if (my !== sReq) return;
-          const r = e.reason || "";
-          const txt = /quota|dailyLimit|rateLimit/i.test(r) ? "Лимит поиска YouTube на сегодня закончился — попробуй завтра. То, что уже искали, работает."
-            : /accessNotConfigured|SERVICE_DISABLED|BLOCKED|forbidden|PERMISSION|keyInvalid|ipRefererBlocked/i.test(r) ? "Поиск YouTube ещё не включён 🛠"
-              : "YouTube не отвечает 😕 (в России может понадобиться VPN)";
-          const p = el("div", "m-fail", `<p>${txt}</p><button type="button" class="btn ghost">Ещё раз</button>`);
-          $("button", p).addEventListener("click", () => { ytCache.set(q.toLowerCase().trim(), null); ytGo(); });
-          yh.replaceChildren(p);
-        });
+          if (my === sReq) holder.replaceChildren(trackList(list, q, { empty: "Ничего не нашлось 🤷 Попробуй написать иначе" }));
+        }).catch((e) => { if (my === sReq) ytFail(holder, e, () => { ytCache.set(q.toLowerCase().trim(), null); go(); }); });
       };
-      if (ytCache.get(q.toLowerCase().trim()) || now) ytGo();
-      else { yh.append(loading()); setTimeout(ytGo, 900); }
-      // Audius
-      try {
-        const [tr, us] = await Promise.all([
-          cached("s:" + q, () => api(`/tracks/search?query=${encodeURIComponent(q)}`)),
-          cached("u:" + q, () => api(`/users/search?query=${encodeURIComponent(q)}`).catch(() => [])),
-        ]);
-        if (my !== sReq) return;
-        ah.innerHTML = "";
-        const artists = us.filter((u) => u.track_count > 0).slice(0, 8);
-        if (artists.length) {
-          const sc = el("div", "h-scroll");
-          artists.forEach((u) => sc.append(artistTile(u)));
-          ah.append(sc);
-        }
-        const list = tr.filter(playable).map(fromAudius);
-        ah.append(trackList(list.slice(0, 15), "Audius: " + q, { empty: "Ничего не нашлось" }));
-      } catch (e) { if (my === sReq) ah.replaceChildren(el("p", "empty", "Audius сейчас недоступен")); }
+      go();
     }
 
-    function artistTile(u) {
-      const img = u.profile_picture && (u.profile_picture["480x480"] || u.profile_picture["150x150"]);
-      const b = el("button", "tile tile-round", `${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="art-none">🎤</span>`}<b></b><small>исполнитель</small>`);
-      b.type = "button";
-      $("b", b).textContent = u.name;
-      b.addEventListener("click", () => { Sound.play("tap"); openArtist(u); });
-      return b;
-    }
-    function listTile(p) {
-      const img = p.artwork && (p.artwork["480x480"] || p.artwork["150x150"]);
-      const b = el("button", "tile", `${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="art-none">🎶</span>`}<b></b><small></small>`);
-      b.type = "button";
-      $("b", b).textContent = p.playlist_name;
-      $("small", b).textContent = p.user ? p.user.name : "";
-      b.addEventListener("click", () => { Sound.play("tap"); openPlaylist(p); });
-      return b;
-    }
-
-    // Отдельная страница внутри вкладки: исполнитель / подборка / жанр
-    function page(title, sub, art, load, label) {
+    // Отдельная страница внутри вкладки: жанр / подборка
+    function page(title, sub, load, label) {
       view = "page";
       $$(".seg button", box).forEach((b) => b.classList.remove("on"));
       body.innerHTML = "";
       const head = el("div", "m-page", `<button type="button" class="icon-btn m-back" aria-label="Назад">←</button>
-        ${art ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">` : ""}<div><h2></h2><small></small></div>
-        <button type="button" class="btn m-playall">▶ Слушать</button>`);
+        <div><h2></h2><small></small></div><button type="button" class="btn m-playall">▶ Слушать</button>`);
       $("h2", head).textContent = title;
       $("small", head).textContent = sub;
       $(".m-back", head).addEventListener("click", () => { Sound.play("tap"); view = store.get("mus-view", "home"); input.value = ""; render(); });
@@ -543,19 +516,13 @@
       const go = () => load().then((list) => {
         holder.replaceChildren(trackList(list, label, { num: true }));
         $(".m-playall", head).onclick = () => { if (list.length) { Sound.unlock(); Music.playQueue(list.map(live), 0, label); } };
-      }).catch(() => fail(holder, go));
+      }).catch((e) => ytFail(holder, e, go));
       go();
     }
-    const openArtist = (u) => page(u.name, `${u.follower_count || 0} подписчиков`, u.profile_picture && u.profile_picture["480x480"],
-      () => cached("a:" + u.id, () => api(`/users/${u.id}/tracks`, "&sort=plays&limit=50")).then((l) => l.filter(playable).map(fromAudius)), u.name);
-    const openPlaylist = (p) => page(p.playlist_name, p.user ? p.user.name : "", p.artwork && p.artwork["480x480"],
-      () => cached("p:" + p.id, () => api(`/playlists/${p.id}/tracks`)).then((l) => l.filter(playable).map(fromAudius)), p.playlist_name);
-    const openGenre = (g, name) => page(name, "в тренде за неделю", "",
-      () => cached("g:" + g, () => api(`/tracks/trending?genre=${encodeURIComponent(g)}&time=week&limit=50`)).then((l) => l.filter(playable).map(fromAudius)), name);
 
     function renderHome() {
       body.innerHTML = "";
-      // Быстрые подборки (поиск YouTube)
+      // Быстрый поиск по любимым исполнителям
       const qs = el("section", "m-sec", "<h3>⚡ Быстрый поиск</h3><div class=\"chips qchips\"></div>");
       PRESETS.forEach((q) => {
         const b = el("button", "chip-btn", esc(q));
@@ -563,33 +530,33 @@
         b.addEventListener("click", () => { Sound.play("tap"); input.value = q; search(q, true); scrollTo(0, 0); });
         $(".qchips", qs).append(b);
       });
-      // Жанры
-      const gs = el("section", "m-sec", "<h3>Жанры</h3><div class=\"genres\"></div>");
-      GENRES.forEach(([g, name], i) => {
+      body.append(qs);
+      // Недавно слушал (хранится на этом устройстве)
+      const hist = store.get("mus-hist", []);
+      if (hist.length) {
+        const hs = el("section", "m-sec", "<h3>🕘 Недавно слушал</h3>");
+        hs.append(trackList(hist.slice(0, 8), "Недавние"));
+        body.append(hs);
+      }
+      // Жанры и настроение
+      const gs = el("section", "m-sec", "<h3>🎭 Жанры и настроение</h3><div class=\"genres\"></div>");
+      MOODS.forEach(([name, q], i) => {
         const b = el("button", "genre", name);
         b.type = "button";
         b.style.setProperty("--h", (i * 47) % 360);
-        b.addEventListener("click", () => { Sound.play("tap"); genre = g; openGenre(g, name); });
+        b.addEventListener("click", () => { Sound.play("tap"); page(name, "подборка с YouTube", () => ytSearch(q), name); });
         $(".genres", gs).append(b);
       });
-      // Подборки
-      const ps = el("section", "m-sec", "<h3>Подборки недели</h3>");
-      const pHolder = el("div", "h-scroll");
-      pHolder.append(loading());
-      ps.append(pHolder);
-      // Тренды
-      const ts = el("section", "m-sec", "<h3>🔥 В тренде</h3>");
+      body.append(gs);
+      // Популярное (чарт YouTube — запрос почти не тратит лимит)
+      const ts = el("section", "m-sec", "<h3>📈 Популярное сейчас</h3>");
       const tHolder = el("div");
       tHolder.append(loading());
       ts.append(tHolder);
-      body.append(qs, ts, ps, gs);
-      const loadT = () => cached("trend", () => api("/tracks/trending", "&time=week&limit=40"))
-        .then((l) => { const list = l.filter(playable).map(fromAudius); tHolder.replaceChildren(trackList(list, "В тренде", { num: true })); })
-        .catch(() => fail(tHolder, loadT));
-      const loadP = () => cached("plist", () => api("/playlists/trending", "&time=week&limit=12"))
-        .then((l) => { pHolder.innerHTML = ""; l.slice(0, 12).forEach((p) => pHolder.append(listTile(p))); })
-        .catch(() => { pHolder.innerHTML = ""; ps.remove(); });
-      loadT(); loadP();
+      body.append(ts);
+      const loadT = () => ytChart().then((list) => tHolder.replaceChildren(trackList(list.slice(0, 20), "Популярное", { num: true })))
+        .catch((e) => ytFail(tHolder, e, loadT));
+      loadT();
     }
 
     function renderMine() {

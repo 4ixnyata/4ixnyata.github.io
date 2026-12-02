@@ -2,7 +2,7 @@
    Страница — сначала из сети (чтобы обновления приходили сразу),
    скрипты/стили/картинки — из кэша (у них в адресе ?v=, новая версия = новый адрес).
    Музыка, Audius и Firebase — всегда напрямую из сети. */
-const CACHE = "arcade-v5";
+const CACHE = "arcade-v6";
 const CORE = [
     "./",
     "index.html",
@@ -42,8 +42,8 @@ const CORE = [
     "js/games/checkers.js?v=1",
     "js/games/nardy.js?v=1",
     "js/games/salon.js?v=1",
-    "js/cloud.js?v=2",
-    "js/app.js?v=3",
+    "js/cloud.js?v=3",
+    "js/app.js?v=4",
 ];
 
 self.addEventListener("install", (e) => {
