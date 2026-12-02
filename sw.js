@@ -2,7 +2,7 @@
    Страница — сначала из сети (чтобы обновления приходили сразу),
    скрипты/стили/картинки — из кэша (у них в адресе ?v=, новая версия = новый адрес).
    Музыка, Audius и Firebase — всегда напрямую из сети. */
-const CACHE = "arcade-v8";
+const CACHE = "arcade-v9";
 const CORE = [
     "./",
     "index.html",
@@ -64,7 +64,8 @@ self.addEventListener("fetch", (e) => {
 
   // Страница: сеть → кэш
   if (r.mode === "navigate") {
-    e.respondWith(fetch(r).then((res) => {
+    // cache: "no-cache" — всегда сверяемся с сервером, иначе браузер до 10 минут показывает старую версию
+    e.respondWith(fetch(r, { cache: "no-cache" }).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put("index.html", copy));
       return res;
