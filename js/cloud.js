@@ -8,7 +8,14 @@
 (() => {
   "use strict";
   // Настройки проекта Firebase (не секрет — это публичные адреса проекта)
-  const FIREBASE = null;
+  const FIREBASE = {
+    apiKey: "AIzaSyAPKAOfW80MDR2P1-vpIUXYLVUBQvREu30",
+    authDomain: "arcade-5cdf4.firebaseapp.com",
+    projectId: "arcade-5cdf4",
+    storageBucket: "arcade-5cdf4.firebasestorage.app",
+    messagingSenderId: "1034384695126",
+    appId: "1:1034384695126:web:031839d1abcfa7c8cf00f7",
+  };
 
   const { store, defs } = Arcade;
   const $ = (s, r = document) => r.querySelector(s);
