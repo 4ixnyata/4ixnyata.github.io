@@ -7,6 +7,25 @@
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
 
+  /* ---------- Переезд со старого адреса: сохранения приходят в #import=… ---------- */
+  try {
+    const m = /^#import=([A-Za-z0-9+/=_-]+)/.exec(location.hash);
+    if (m) {
+      const data = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+      for (const [k, v] of Object.entries(data)) {
+        if (!k.startsWith("arcade-") || typeof v !== "string") continue;
+        const cur = localStorage.getItem(k);
+        if (cur === null) { localStorage.setItem(k, v); continue; }
+        // Рекорды: берём лучший (у «Сапёра» лучше меньшее время)
+        if (k.startsWith("arcade-best-")) {
+          const a = +v, b = +cur;
+          if (!isNaN(a) && !isNaN(b) && (k.startsWith("arcade-best-mines") ? a < b : a > b)) localStorage.setItem(k, v);
+        }
+      }
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  } catch (e) { /* битые данные — просто пропускаем */ }
+
   /* ---------- Хранилище (в приватном режиме может падать — молча игнорируем) ---------- */
   const store = {
     get(k, d = null) {
