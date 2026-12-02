@@ -102,11 +102,7 @@
 
   /* ---------- Музыкальный плеер: встроенные треки + свои файлы (хранятся в браузере) ---------- */
   const Music = (() => {
-    const BUILT = [
-      { title: "Династия", artist: "VILLIAN & madk1d", src: "media/music/dinastiya.mp3" },
-      { title: "Откровения", artist: "OG Buda & FEDUK", src: "media/music/otkroveniya.mp3" },
-      { title: "Золотая чаша", artist: "Николай Басков", src: "media/music/zolotaya-chasha.mp3" },
-    ];
+    const BUILT = []; // встроенных треков нет — музыка ищется на YouTube
     // Свои треки лежат в IndexedDB этого браузера — на сайт они не загружаются
     let dbp = null;
     function db() {
@@ -131,7 +127,7 @@
     audio.preload = "none";
     let vol = store.get("mus-vol", 0.8);
     audio.volume = vol;
-    let lib = BUILT.slice(), queue = lib, qLabel = "Мои треки", idx = Math.min(store.get("mus-idx", 0), BUILT.length - 1);
+    let lib = BUILT.slice(), queue = lib, qLabel = "Мои треки", idx = 0;
     let shuffle = store.get("mus-shuffle", false), repeat = store.get("mus-repeat", "all"); // all | one | off
     const subs = [], timeSubs = [], waitSubs = [];
     const emit = () => { subs.forEach((f) => f()); dispatchEvent(new Event("arcade-music")); };

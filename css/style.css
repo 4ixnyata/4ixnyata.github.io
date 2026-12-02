@@ -956,7 +956,7 @@ html.fp-on { overflow: hidden; }
 .h-row { margin-top: 8px; }
 .h-row h3, .m-sec h3 { margin: 14px 0 8px; font-size: 18px; font-weight: 900; display: flex; align-items: baseline; gap: 8px; }
 .m-sec h3 small { color: var(--mute); font-size: 13px; }
-.h-scroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.h-scroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
 .mini-card {
   flex: none; width: 92px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 12px 6px 10px; border-radius: 16px; text-decoration: none; color: var(--ink); text-align: center;
@@ -1094,3 +1094,122 @@ html.in-game .toast, html.fp-on .toast { bottom: calc(40px + env(safe-area-inset
 .ytbox.show { pointer-events: auto; }
 .ytbox iframe { width: 100%; height: 100%; border: 0; display: block; }
 .qchips { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+
+/* =====================================================================
+   Музыка — новый вид
+   ===================================================================== */
+html:not(.has-mp) { --mph: 0px; }
+.mu-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 22px 0 4px; }
+.mu-hello { color: var(--mute); font-weight: 800; font-size: 14px; }
+.mu-head h1 { margin: 2px 0 0; font: 400 36px/1.05 var(--head); color: #fff; background: linear-gradient(90deg, #fff, #ff9bf6 55%, #7ae8ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 14px rgba(255, 61, 242, .45)); }
+/* Эквалайзер: пляшет, когда играет музыка */
+.eq { display: flex; align-items: flex-end; gap: 3px; height: 30px; padding-bottom: 4px; }
+.eq i { width: 5px; height: 6px; border-radius: 3px; background: linear-gradient(#ff3df2, #3de0ff); transition: height .3s; }
+.mu.playing .eq i, .mu-hero.on .eq i { animation: eqb .9s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -.3s !important; } .eq i:nth-child(3) { animation-delay: -.6s !important; }
+.eq i:nth-child(4) { animation-delay: -.15s !important; } .eq i:nth-child(5) { animation-delay: -.45s !important; }
+@keyframes eqb { 0%, 100% { height: 5px; } 50% { height: 26px; } }
+.eq.mini { display: inline-flex; height: 12px; padding: 0; gap: 2px; vertical-align: -1px; margin-left: 4px; }
+.eq.mini i { width: 3px; }
+.mu-hero.on .eq.mini i { animation-name: eqs; }
+@keyframes eqs { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+
+.mu-search { position: relative; height: 52px; border-radius: 16px; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1.5px transparent; background-image: linear-gradient(rgba(20, 10, 40, .9), rgba(20, 10, 40, .9)), linear-gradient(90deg, #ff3df2, #3de0ff); background-origin: border-box; background-clip: padding-box, border-box; border: 1.5px solid transparent; }
+.mu-search:focus-within { box-shadow: 0 0 24px -6px #ff3df2; }
+.mu-clear { width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .12); font-size: 13px; color: var(--mute); }
+.mu-seg { margin-top: 2px; }
+
+/* Сейчас играет */
+.mu-hero { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 12px; border-radius: 20px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 14px 34px -16px #ff3df2; animation: cardIn .4s both; }
+.mu-hero-bg { position: absolute; inset: -30px; background: linear-gradient(135deg, #5b1f8f, #1d0b3a) center / cover; filter: blur(28px) saturate(1.5) brightness(.6); transform: scale(1.1); }
+.mu-hero > *:not(.mu-hero-bg) { position: relative; }
+.mu-hero-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; text-align: left; }
+.mu-hero-art { flex: none; width: 76px; height: 76px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: rgba(0, 0, 0, .3); box-shadow: 0 10px 24px -8px rgba(0, 0, 0, .9); font-size: 34px; }
+.mu-hero-art img { width: 100%; height: 100%; object-fit: cover; }
+.mu-hero.on .mu-hero-art { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.05); } }
+.mu-hero-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mu-hero-txt em { font-style: normal; font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #ffb3f9; }
+.mu-hero-txt b { font-size: 18px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-hero-txt small { color: rgba(255, 255, 255, .75); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-hero-play { flex: none; width: 52px; height: 52px; border-radius: 50%; background: #fff; color: #0b0614; font-size: 22px; box-shadow: 0 0 24px -4px #ff3df2; }
+.mu-hero-play:active { transform: scale(.9); }
+
+.mu-welcome { margin-top: 14px; padding: 22px 18px; border-radius: 20px; text-align: center; background: radial-gradient(circle at 50% 0%, rgba(255, 61, 242, .28), transparent 70%), rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(255, 61, 242, .3); }
+.mu-welcome > b { font-size: 44px; display: block; animation: breathe 2.4s ease-in-out infinite; }
+.mu-welcome h3 { margin: 6px 0 4px; font-size: 19px; }
+.mu-welcome p { margin: 0; color: var(--mute); font-weight: 700; font-size: 14px; line-height: 1.4; }
+
+/* Плитки: недавние треки */
+.tile .tile-img { width: 132px; height: 132px; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 22px -10px rgba(0, 0, 0, .9); font-size: 44px; }
+
+/* Обложки плейлистов */
+.cover { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: rgba(255, 255, 255, .06); box-shadow: 0 10px 26px -12px rgba(0, 0, 0, .9); }
+.cover > img { width: 100%; height: 100%; object-fit: cover; }
+.cover.collage { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.cover-none { background: linear-gradient(135deg, hsl(var(--h) 85% 55%), hsl(calc(var(--h) + 60) 80% 28%)); }
+.cover b { font-size: 46px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35)); }
+.cover-likes { background: linear-gradient(135deg, #5b2bff, #ff3df2 60%, #ffb36b); }
+.cover-likes b { color: #fff; font-size: 54px; }
+.pl-tile { flex: none; width: 140px; display: flex; flex-direction: column; gap: 4px; text-align: left; scroll-snap-align: start; }
+.pl-tile > b { margin-top: 6px; font-size: 14.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tile > small { color: var(--mute); font-size: 12.5px; font-weight: 800; }
+.pl-tile:active { transform: scale(.96); }
+.pl-new .cover { background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .18); border: 0; }
+.pl-new .cover b { font-size: 44px; color: var(--mute); filter: none; }
+.pl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.pl-grid .pl-tile { width: auto; }
+@media (min-width: 560px) { .pl-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Жанры — плитки с большим эмодзи в углу */
+.moods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 640px) { .moods { grid-template-columns: repeat(3, 1fr); } }
+.mood {
+  position: relative; height: 84px; padding: 12px; border-radius: 16px; overflow: hidden; text-align: left; color: #fff;
+  background: linear-gradient(135deg, hsl(var(--h) 85% 52%), hsl(calc(var(--h) + 55) 80% 30%));
+  box-shadow: 0 10px 22px -14px hsl(var(--h) 85% 52%); animation: cardIn .45s calc(var(--i) * 35ms) both;
+}
+.mood b { position: relative; z-index: 1; font-size: 16px; font-weight: 900; line-height: 1.15; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); display: block; max-width: 75%; }
+.mood span { position: absolute; right: -6px; bottom: -10px; font-size: 52px; transform: rotate(18deg); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35)); transition: transform .25s; }
+.mood:active { transform: scale(.96); }
+@media (hover: hover) { .mood:hover span { transform: rotate(4deg) scale(1.12); } }
+
+/* Лучший результат поиска */
+.mu-top { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 18px; text-align: left; background: linear-gradient(135deg, rgba(255, 61, 242, .18), rgba(61, 224, 255, .1)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.mu-top-art { flex: none; width: 92px; height: 92px; border-radius: 12px; object-fit: cover; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .9); font-size: 40px; }
+.mu-top-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mu-top-txt b { font-size: 19px; font-weight: 900; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mu-top-txt small { color: var(--mute); font-weight: 800; }
+.mu-top-play { flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: var(--pink); color: #0b0614; font-size: 20px; box-shadow: 0 0 22px -4px var(--pink); }
+
+/* Страница плейлиста / подборки */
+.mu-page { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; margin: 10px -16px 6px; padding: 14px 16px 16px; }
+.mu-page-bg { position: absolute; inset: 0; background: linear-gradient(180deg, hsl(var(--h) 80% 40% / .55), transparent); border-radius: 0 0 24px 24px; }
+.mu-page > *:not(.mu-page-bg) { position: relative; }
+.mu-page .m-back { align-self: flex-start; }
+.mu-page .cover { width: min(210px, 56vw); margin-top: 4px; box-shadow: 0 24px 50px -16px rgba(0, 0, 0, .95); }
+.mu-page-txt small { display: block; margin-top: 14px; font-size: 12px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }
+.mu-page-txt h2 { margin: 4px 0 2px; font: 400 28px/1.1 var(--head); }
+.mu-page-txt p { margin: 0; color: var(--mute); font-weight: 800; }
+.mu-page-btns { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.mu-play { width: 62px; height: 62px; border-radius: 50%; background: var(--pink); color: #0b0614; font-size: 26px; box-shadow: 0 0 30px -6px var(--pink); }
+.mu-shuf, .mu-menu { width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .1); font-size: 20px; }
+.mu-menu { font-size: 24px; font-weight: 900; }
+.mu-play:active, .mu-shuf:active, .mu-menu:active { transform: scale(.9); }
+
+/* Строки треков: эквалайзер на обложке играющего */
+.trk-art { position: relative; flex: none; display: block; }
+.trk-art .art, .trk-art .art-none { display: grid; }
+.eqi { position: absolute; inset: 0; display: none; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 12px; border-radius: 8px; background: rgba(10, 4, 24, .55); }
+.eqi i { width: 4px; height: 8px; border-radius: 2px; background: #ff7af6; animation: eqs .8s ease-in-out infinite; }
+.eqi i:nth-child(2) { animation-delay: -.3s; } .eqi i:nth-child(3) { animation-delay: -.55s; }
+.trk.cur .eqi { display: flex; }
+.trk.cur:not(.playing) .eqi i { animation-play-state: paused; }
+.trk { transition: background .2s; }
+.trk-main:active { transform: scale(.98); }
+
+/* Файлы с устройства — свёрнуто внизу */
+.mu-files { margin-top: 18px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .04); }
+.mu-files summary { cursor: pointer; font-weight: 900; color: var(--mute); list-style: none; }
+.mu-files summary::-webkit-details-marker { display: none; }
+.mu-files .btn { margin-top: 10px; min-height: 44px; font-size: 15px; text-align: center; cursor: pointer; }

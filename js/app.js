@@ -189,7 +189,6 @@
   const slim = (t) => { const o = { title: t.title || "", artist: t.artist || "", art: t.art || "", dur: t.dur || 0 }; if (t.aid) o.aid = t.aid; if (t.yt) o.yt = t.yt; return o; };
   const playable = (t) => t.is_streamable !== false && !t.is_delete;
 
-  const PRESETS = ["MADK1D", "Дора", "Deltarune OST", "Undertale OST", "OG Buda", "FEDUK", "Хиты 2026", "Фонк"];
   // Жанры и настроение: название → что искать на YouTube
   const MOODS = [
     ["🎤 Русский рэп", "русский рэп новинки"], ["🌑 Фонк", "phonk"], ["🎮 Саундтреки игр", "video game ost"], ["☕ Lo-Fi", "lofi hip hop"],
@@ -256,7 +255,7 @@
   function trackRow(t, i, list, label, opts = {}) {
     const r = el("div", "trk");
     r.dataset.k = tkey(t);
-    r.innerHTML = `<button type="button" class="trk-main">${opts.num ? `<span class="trk-n">${i + 1}</span>` : ""}${artHtml(t)}
+    r.innerHTML = `<button type="button" class="trk-main">${opts.num ? `<span class="trk-n">${i + 1}</span>` : ""}<span class="trk-art">${artHtml(t)}<span class="eqi" aria-hidden="true"><i></i><i></i><i></i></span></span>
       <span class="trk-txt"><b></b><small></small></span><span class="trk-dur">${t.dur ? mmss(t.dur) : ""}</span></button>
       <button type="button" class="trk-like" aria-label="Нравится"></button>
       <button type="button" class="trk-more" aria-label="Ещё">⋯</button>`;
@@ -345,22 +344,6 @@
     return list;
   }
 
-  // Чарт популярной музыки (1 единица лимита вместо 100 у поиска), кэш на 6 часов
-  async function ytChart() {
-    const k = "__chart";
-    try { const c = JSON.parse(localStorage.getItem("ytc:" + k)); if (c && c.v && Date.now() - c.t < 6 * 3600e3) return c.v; } catch (e) { /* ничего */ }
-    const p = new URLSearchParams({ part: "snippet,contentDetails", chart: "mostPopular", videoCategoryId: "10", regionCode: "RU", maxResults: "30", key: YT_KEY });
-    const r = await fetch("https://www.googleapis.com/youtube/v3/videos?" + p, YTF);
-    const j = await r.json();
-    if (!r.ok) { const e = new Error("yt"); e.reason = (j && j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || ""; throw e; }
-    const list = (j.items || []).map((v) => {
-      const s = v.snippet, th = s.thumbnails || {};
-      const { title, artist } = cleanYT(s.title, s.channelTitle);
-      return { yt: v.id, title, artist, art: (th.high || th.medium || th.default || {}).url || "", dur: isoDur(v.contentDetails && v.contentDetails.duration) };
-    });
-    ytCache.set(k, list);
-    return list;
-  }
   // «Недавно слушал»: последние 30 треков из интернета
   let histKey = "";
   Music.on(() => {
@@ -445,28 +428,40 @@
 
   const MusicTab = (() => {
     const box = $('[data-tab="music"]', home);
-    box.innerHTML = `<header class="sec-head"><h1>Музыка</h1><p>вся музыка YouTube — ищи что угодно</p></header>
-      <label class="search"><span>🔍</span><input type="search" placeholder="Песня или исполнитель…" enterkeyhint="search" autocomplete="off"></label>
-      <div class="seg"><button type="button" data-v="home">🔥 Главная</button><button type="button" data-v="mine">❤️ Моё</button></div>
+    box.classList.add("mu");
+    box.innerHTML = `<header class="mu-head"><div><small class="mu-hello"></small><h1>Музыка</h1></div>
+        <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></header>
+      <label class="search mu-search"><span>🔍</span><input type="search" placeholder="Что хочешь послушать?" enterkeyhint="search" autocomplete="off"><button type="button" class="mu-clear" aria-label="Очистить" hidden>✕</button></label>
+      <div class="seg mu-seg"><button type="button" data-v="home">🏠 Главная</button><button type="button" data-v="mine">📚 Моя музыка</button></div>
       <div class="m-body"></div>`;
-    const input = $("input", box), body = $(".m-body", box);
+    const input = $("input", box), body = $(".m-body", box), clearBtn = $(".mu-clear", box);
     let view = store.get("mus-view", "home"), sTimer = 0, sReq = 0;
     if (view !== "home" && view !== "mine") view = "home";
+
+    function hello() {
+      const h = new Date().getHours();
+      const g = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
+      const n = (Arcade.profile && Arcade.profile().nick) || "";
+      $(".mu-hello", box).textContent = g + (n ? ", " + n : "") + " 👋";
+    }
+    Music.on(() => box.classList.toggle("playing", Music.playing));
 
     $(".seg", box).addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
       Sound.play("tap");
       view = b.dataset.v; store.set("mus-view", view);
-      input.value = "";
+      input.value = ""; clearBtn.hidden = true;
       render();
     });
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) { clearTimeout(sTimer); input.blur(); search(input.value.trim(), true); } });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) { clearTimeout(sTimer); input.blur(); search(input.value.trim()); } });
     input.addEventListener("input", () => {
       clearTimeout(sTimer);
+      clearBtn.hidden = !input.value;
       // Ищем, когда перестали печатать: у YouTube дневной лимит поисков
       sTimer = setTimeout(() => { if (input.value.trim().length >= 2) search(input.value.trim()); else if (!input.value.trim()) render(); }, 1200);
     });
+    clearBtn.addEventListener("click", (e) => { e.preventDefault(); input.value = ""; clearBtn.hidden = true; clearTimeout(sTimer); render(); });
 
     const loading = () => el("div", "m-load", "<i></i><i></i><i></i>");
     // Понятное сообщение об ошибке YouTube + кнопка «Ещё раз»
@@ -479,8 +474,23 @@
       $("button", p).addEventListener("click", retry);
       where.replaceChildren(p);
     }
+    const playList = (list, i, label) => { if (!list.length) return; Sound.unlock(); Music.playQueue(list.map(live), i, label); };
+    const shuffleList = (list, label) => { if (!list.length) return; Music.setShuffle(true); playList(list, (Math.random() * list.length) | 0, label); };
+    const totalMin = (list) => Math.round(list.reduce((s, t) => s + (t.dur || 0), 0) / 60);
+    const plural = (n, a, b, c) => (n % 10 === 1 && n % 100 !== 11 ? a : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? b : c);
+    const trWord = (n) => `${n} ${plural(n, "трек", "трека", "треков")}`;
 
-    function search(q, now) {
+    // Обложка плейлиста: коллаж из 4 обложек, одна обложка или градиент с эмодзи
+    function cover(tracks, emoji, hue, cls = "cover") {
+      const arts = [...new Set((tracks || []).map((t) => t.art).filter(Boolean))];
+      if (arts.length >= 4) return `<span class="${cls} collage">${arts.slice(0, 4).map((a) => `<img src="${esc(a)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</span>`;
+      if (arts.length) return `<span class="${cls}"><img src="${esc(arts[0])}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
+      return `<span class="${cls} cover-none" style="--h:${hue}"><b>${emoji}</b></span>`;
+    }
+    const hueOf = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+
+    /* ---------- Поиск ---------- */
+    function search(q) {
       const my = ++sReq;
       view = "search";
       $$(".seg button", box).forEach((b) => b.classList.remove("on"));
@@ -492,116 +502,220 @@
         if (my !== sReq) return;
         holder.replaceChildren(loading());
         ytSearch(q).then((list) => {
-          if (my === sReq) holder.replaceChildren(trackList(list, q, { empty: "Ничего не нашлось 🤷 Попробуй написать иначе" }));
+          if (my !== sReq) return;
+          holder.innerHTML = "";
+          if (!list.length) { holder.append(el("p", "empty", "Ничего не нашлось 🤷 Попробуй написать иначе")); return; }
+          // Лучший результат — большой карточкой
+          const t = list[0];
+          const top = el("section", "m-sec", `<h3>Лучший результат</h3><button type="button" class="mu-top">${artHtml(t, "mu-top-art")}<span class="mu-top-txt"><b></b><small></small></span><span class="mu-top-play">▶</span></button>`);
+          $("b", top).textContent = t.title;
+          $("small", top).textContent = t.artist;
+          $(".mu-top", top).addEventListener("click", () => playList(list, 0, q));
+          const rest = el("section", "m-sec", "<h3>Треки</h3>");
+          rest.append(trackList(list, q));
+          holder.append(top, rest);
         }).catch((e) => { if (my === sReq) ytFail(holder, e, () => { ytCache.set(q.toLowerCase().trim(), null); go(); }); });
       };
       go();
     }
 
-    // Отдельная страница внутри вкладки: жанр / подборка
-    function page(title, sub, load, label) {
+    /* ---------- Страница: плейлист / «Любимые» / жанр ---------- */
+    function back() { Sound.play("tap"); view = store.get("mus-view", "home"); input.value = ""; clearBtn.hidden = true; render(); scrollTo(0, 0); }
+    function pageHead(o) {
+      const head = el("div", "mu-page", `<button type="button" class="icon-btn m-back" aria-label="Назад">←</button>
+        <div class="mu-page-bg" style="--h:${o.hue}"></div>
+        ${o.coverHtml}
+        <div class="mu-page-txt"><small>${o.kind}</small><h2></h2><p></p></div>
+        <div class="mu-page-btns"><button type="button" class="mu-play" aria-label="Слушать">▶</button><button type="button" class="mu-shuf" aria-label="Перемешать">🔀</button>${o.menu ? `<button type="button" class="mu-menu" aria-label="Ещё">⋯</button>` : ""}</div>`);
+      $("h2", head).textContent = o.title;
+      $("p", head).textContent = o.sub;
+      $(".m-back", head).addEventListener("click", back);
+      return head;
+    }
+    function openList(which) {
+      // which: "likes" или номер плейлиста
+      view = "page";
+      $$(".seg button", box).forEach((b) => b.classList.remove("on"));
+      const isLikes = which === "likes";
+      const p = isLikes ? { name: "Любимые треки", tracks: likes() } : lists()[which];
+      if (!p) { back(); return; }
+      body.innerHTML = "";
+      const head = pageHead({
+        kind: isLikes ? "плейлист" : "твой плейлист", title: p.name,
+        sub: p.tracks.length ? `${trWord(p.tracks.length)} · ${totalMin(p.tracks)} мин` : "пока пусто",
+        hue: isLikes ? 290 : hueOf(p.name), menu: !isLikes,
+        coverHtml: isLikes ? `<span class="cover cover-likes"><b>♥</b></span>` : cover(p.tracks, "🎧", hueOf(p.name)),
+      });
+      $(".mu-play", head).addEventListener("click", () => playList(p.tracks, 0, p.name));
+      $(".mu-shuf", head).addEventListener("click", () => shuffleList(p.tracks, p.name));
+      if (!isLikes) $(".mu-menu", head).addEventListener("click", () => listMenu(which));
+      body.append(head);
+      body.append(trackList(p.tracks, p.name, {
+        num: true,
+        empty: isLikes ? "Жми ♡ у любого трека — и он появится здесь" : "Найди трек через поиск и добавь его кнопкой ⋯",
+        onRemove: isLikes ? null : (k) => { const a = lists(); a[which].tracks.splice(k, 1); store.set("playlists", a); openList(which); },
+      }));
+      scrollTo(0, 0);
+    }
+    function listMenu(i) {
+      const p = lists()[i];
+      const sh = el("div", "sheet", `<div class="sheet-box"><h3></h3>
+        <button type="button" class="sheet-item s-ren"><span>✏️</span><b>Переименовать</b></button>
+        <button type="button" class="sheet-item s-del"><span>🗑</span><b>Удалить плейлист</b></button>
+        <button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
+      $("h3", sh).textContent = p.name;
+      $(".s-ren", sh).addEventListener("click", () => {
+        const name = (prompt("Новое название", p.name) || "").trim().slice(0, 40);
+        sh.remove();
+        if (!name) return;
+        const a = lists(); a[i].name = name; store.set("playlists", a); openList(i);
+      });
+      $(".s-del", sh).addEventListener("click", () => {
+        sh.remove();
+        if (!confirm(`Удалить плейлист «${p.name}»?`)) return;
+        const a = lists(); a.splice(i, 1); store.set("playlists", a);
+        view = "mine"; store.set("mus-view", "mine"); render();
+      });
+      $(".sheet-x", sh).addEventListener("click", () => sh.remove());
+      sh.addEventListener("click", (e) => { if (e.target === sh) sh.remove(); });
+      document.body.append(sh);
+    }
+    function openMood(i) {
+      const [name, q] = MOODS[i];
       view = "page";
       $$(".seg button", box).forEach((b) => b.classList.remove("on"));
       body.innerHTML = "";
-      const head = el("div", "m-page", `<button type="button" class="icon-btn m-back" aria-label="Назад">←</button>
-        <div><h2></h2><small></small></div><button type="button" class="btn m-playall">▶ Слушать</button>`);
-      $("h2", head).textContent = title;
-      $("small", head).textContent = sub;
-      $(".m-back", head).addEventListener("click", () => { Sound.play("tap"); view = store.get("mus-view", "home"); input.value = ""; render(); });
+      const emoji = name.split(" ")[0], title = name.slice(emoji.length + 1);
+      const head = pageHead({ kind: "подборка", title, sub: "с YouTube", hue: (i * 47) % 360, coverHtml: `<span class="cover cover-none" style="--h:${(i * 47) % 360}"><b>${emoji}</b></span>` });
       body.append(head);
       const holder = el("div");
       holder.append(loading());
       body.append(holder);
       scrollTo(0, 0);
-      const go = () => load().then((list) => {
-        holder.replaceChildren(trackList(list, label, { num: true }));
-        $(".m-playall", head).onclick = () => { if (list.length) { Sound.unlock(); Music.playQueue(list.map(live), 0, label); } };
+      const go = () => ytSearch(q).then((list) => {
+        holder.replaceChildren(trackList(list, title, { num: true }));
+        $(".mu-play", head).onclick = () => playList(list, 0, title);
+        $(".mu-shuf", head).onclick = () => shuffleList(list, title);
+        $("p", head).textContent = `${trWord(list.length)} · с YouTube`;
       }).catch((e) => ytFail(holder, e, go));
       go();
     }
-
-    function renderHome() {
-      body.innerHTML = "";
-      // Быстрый поиск по любимым исполнителям
-      const qs = el("section", "m-sec", "<h3>⚡ Быстрый поиск</h3><div class=\"chips qchips\"></div>");
-      PRESETS.forEach((q) => {
-        const b = el("button", "chip-btn", esc(q));
-        b.type = "button";
-        b.addEventListener("click", () => { Sound.play("tap"); input.value = q; search(q, true); scrollTo(0, 0); });
-        $(".qchips", qs).append(b);
-      });
-      body.append(qs);
-      // Недавно слушал (хранится на этом устройстве)
-      const hist = store.get("mus-hist", []);
-      if (hist.length) {
-        const hs = el("section", "m-sec", "<h3>🕘 Недавно слушал</h3>");
-        hs.append(trackList(hist.slice(0, 8), "Недавние"));
-        body.append(hs);
-      }
-      // Жанры и настроение
-      const gs = el("section", "m-sec", "<h3>🎭 Жанры и настроение</h3><div class=\"genres\"></div>");
-      MOODS.forEach(([name, q], i) => {
-        const b = el("button", "genre", name);
-        b.type = "button";
-        b.style.setProperty("--h", (i * 47) % 360);
-        b.addEventListener("click", () => { Sound.play("tap"); page(name, "подборка с YouTube", () => ytSearch(q), name); });
-        $(".genres", gs).append(b);
-      });
-      body.append(gs);
-      // Популярное (чарт YouTube — запрос почти не тратит лимит)
-      const ts = el("section", "m-sec", "<h3>📈 Популярное сейчас</h3>");
-      const tHolder = el("div");
-      tHolder.append(loading());
-      ts.append(tHolder);
-      body.append(ts);
-      const loadT = () => ytChart().then((list) => tHolder.replaceChildren(trackList(list.slice(0, 20), "Популярное", { num: true })))
-        .catch((e) => ytFail(tHolder, e, loadT));
-      loadT();
+    function newList(after) {
+      const name = (prompt("Название плейлиста", "Мой плейлист") || "").trim().slice(0, 40);
+      if (!name) return;
+      store.set("playlists", [...lists(), { name, tracks: [] }]);
+      toast(`Создан «${name}» ✨`);
+      after();
     }
 
+    /* ---------- Главная ---------- */
+    let heroEl = null;
+    function renderHero() {
+      if (!heroEl || !heroEl.isConnected) return;
+      const t = Music.current;
+      heroEl.hidden = !t;
+      if (!t) return;
+      $(".mu-hero-bg", heroEl).style.backgroundImage = t.art ? `url("${String(t.art).replace(/"/g, "")}")` : "";
+      $(".mu-hero-art", heroEl).innerHTML = t.art ? `<img src="${esc(t.art)}" alt="" referrerpolicy="no-referrer">` : "<b>🎵</b>";
+      $(".mu-hero-txt b", heroEl).textContent = t.title;
+      $(".mu-hero-txt small", heroEl).textContent = t.artist;
+      $(".mu-hero-play", heroEl).textContent = Music.playing ? "⏸" : "▶";
+      heroEl.classList.toggle("on", Music.playing);
+    }
+    Music.on(renderHero);
+    function renderHome() {
+      body.innerHTML = "";
+      // Сейчас играет
+      heroEl = el("section", "mu-hero", `<div class="mu-hero-bg"></div><button type="button" class="mu-hero-open"><span class="mu-hero-art"></span>
+        <span class="mu-hero-txt"><em>Сейчас играет <span class="eq mini"><i></i><i></i><i></i></span></em><b></b><small></small></span></button>
+        <button type="button" class="mu-hero-play" aria-label="Играть">▶</button>`);
+      $(".mu-hero-open", heroEl).addEventListener("click", () => FP.open());
+      $(".mu-hero-play", heroEl).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
+      body.append(heroEl);
+      renderHero();
+      const hist = store.get("mus-hist", []);
+      // Пусто — подсказка, с чего начать
+      if (!Music.current && !hist.length) {
+        const w = el("section", "mu-welcome", `<b>🎧</b><h3>Найди любимые треки</h3><p>Напиши в поиске песню или исполнителя, жми ♡ и собирай свои плейлисты — они сохраняются в аккаунте.</p>`);
+        body.append(w);
+      }
+      // Недавно слушал — обложками
+      if (hist.length) {
+        const hs = el("section", "m-sec", "<h3>🕘 Недавно слушал</h3><div class=\"h-scroll\"></div>");
+        hist.slice(0, 15).forEach((t, i) => {
+          const b = el("button", "tile", `${artHtml(t, "tile-img")}<b></b><small></small>`);
+          b.type = "button";
+          $("b", b).textContent = t.title;
+          $("small", b).textContent = t.artist;
+          b.addEventListener("click", () => playList(hist, i, "Недавние"));
+          $(".h-scroll", hs).append(b);
+        });
+        body.append(hs);
+      }
+      // Твои плейлисты — быстрый доступ
+      const L = likes(), P = lists();
+      const ps = el("section", "m-sec", "<h3>📚 Твои плейлисты</h3><div class=\"h-scroll\"></div>");
+      const sc = $(".h-scroll", ps);
+      sc.append(listCard("likes", "Любимые треки", L, true));
+      P.forEach((p, i) => sc.append(listCard(i, p.name, p.tracks)));
+      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>＋</b></span><b>Новый плейлист</b>`);
+      nb.type = "button";
+      nb.addEventListener("click", () => newList(render));
+      sc.append(nb);
+      body.append(ps);
+      // Жанры и настроение
+      const gs = el("section", "m-sec", "<h3>🎭 Жанры и настроение</h3><div class=\"moods\"></div>");
+      MOODS.forEach(([name], i) => {
+        const emoji = name.split(" ")[0];
+        const b = el("button", "mood", `<b></b><span>${emoji}</span>`);
+        b.type = "button";
+        $("b", b).textContent = name.slice(emoji.length + 1);
+        b.style.setProperty("--h", (i * 47) % 360);
+        b.style.setProperty("--i", i);
+        b.addEventListener("click", () => { Sound.play("tap"); openMood(i); });
+        $(".moods", gs).append(b);
+      });
+      body.append(gs);
+    }
+    // Карточка плейлиста (обложка + название + сколько треков)
+    function listCard(which, name, tracks, isLikes) {
+      const b = el("button", "pl-tile", `${isLikes ? `<span class="cover cover-likes"><b>♥</b></span>` : cover(tracks, "🎧", hueOf(name))}<b></b><small>${trWord(tracks.length)}</small>`);
+      b.type = "button";
+      $(":scope > b", b).textContent = name;
+      b.addEventListener("click", () => { Sound.play("tap"); openList(which); });
+      return b;
+    }
+
+    /* ---------- Моя музыка ---------- */
     function renderMine() {
       body.innerHTML = "";
-      const L = likes();
-      const ls = el("section", "m-sec", `<h3>❤️ Нравится <small>${L.length}</small></h3>`);
-      ls.append(trackList(L, "Нравится", { empty: "Жми ♡ у трека, и он появится здесь" }));
-      // Плейлисты
-      const ps = el("section", "m-sec", `<h3>📁 Мои плейлисты</h3>`);
-      const all = lists();
-      all.forEach((p, i) => {
-        const d = el("details", "pl-card", `<summary><span class="art-none">📁</span><b></b><small>${p.tracks.length} тр.</small><button type="button" class="pl-play-all" aria-label="Слушать">▶</button><button type="button" class="pl-del-list" aria-label="Удалить плейлист">🗑</button></summary>`);
-        $("b", d).textContent = p.name;
-        d.append(trackList(p.tracks, p.name, {
-          empty: "Добавляй треки кнопкой ⋯",
-          onRemove: (k) => { const a = lists(); a[i].tracks.splice(k, 1); store.set("playlists", a); renderMine(); },
-        }));
-        $(".pl-play-all", d).addEventListener("click", (e) => { e.preventDefault(); if (p.tracks.length) { Sound.unlock(); Music.playQueue(p.tracks.map(live), 0, p.name); } });
-        $(".pl-del-list", d).addEventListener("click", (e) => {
-          e.preventDefault();
-          if (!confirm(`Удалить плейлист «${p.name}»?`)) return;
-          const a = lists(); a.splice(i, 1); store.set("playlists", a); renderMine();
-        });
-        ps.append(d);
-      });
-      const nb = el("button", "btn ghost", "➕ Новый плейлист");
+      const L = likes(), P = lists();
+      const s = el("section", "m-sec", `<h3>📚 Плейлисты <small>${P.length + 1}</small></h3><div class="pl-grid"></div>`);
+      const g = $(".pl-grid", s);
+      g.append(listCard("likes", "Любимые треки", L, true));
+      P.forEach((p, i) => g.append(listCard(i, p.name, p.tracks)));
+      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>＋</b></span><b>Новый плейлист</b><small>создать</small>`);
       nb.type = "button";
-      nb.addEventListener("click", () => {
-        const name = (prompt("Название плейлиста", "Мой плейлист") || "").trim().slice(0, 40);
-        if (name) { store.set("playlists", [...lists(), { name, tracks: [] }]); renderMine(); }
-      });
-      ps.append(nb);
-      // Свои файлы
-      const fs = el("section", "m-sec", `<h3>📂 Свои треки</h3>`);
-      fs.append(trackList(Music.library, "Мои треки", { custom: true }));
-      $$(".trk", fs).forEach((r, i) => { if (!Music.library[i].id) $(".trk-more", r).remove(); });
-      // Свои треки играют своей очередью
-      $$(".trk-main", fs).forEach((b, i) => { b.onclick = (e) => { e.stopImmediatePropagation(); Sound.unlock(); Music.playLibrary(i); }; });
-      const add = el("label", "btn ghost", `➕ Добавить с устройства<input type="file" accept="audio/*" multiple hidden>`);
+      nb.addEventListener("click", () => newList(renderMine));
+      g.append(nb);
+      const C = Cloud();
+      const note = el("p", "note", C && C.user ? "☁️ Плейлисты сохраняются в твоём аккаунте" : "Войди в 👤 Профиле — и плейлисты будут на всех твоих устройствах");
+      body.append(s, note);
+      // Свои файлы с устройства (если добавляли)
+      const files = Music.library;
+      const fs = el("details", "mu-files", `<summary>📂 Файлы с этого устройства <small>${files.length}</small></summary>`);
+      if (files.length) {
+        fs.append(trackList(files, "Мои треки", { custom: true }));
+        $$(".trk-main", fs).forEach((b, i) => { b.onclick = (e) => { e.stopImmediatePropagation(); Sound.unlock(); Music.playLibrary(i); }; });
+      }
+      const add = el("label", "btn ghost", `➕ Добавить mp3 с устройства<input type="file" accept="audio/*" multiple hidden>`);
       $("input", add).addEventListener("change", (e) => { Music.add([...e.target.files]).then(() => { if (view === "mine") renderMine(); }); e.target.value = ""; });
-      fs.append(add, el("p", "note", "Свои файлы хранятся только в этом браузере"));
-      body.append(ls, ps, fs);
+      fs.append(add, el("p", "note", "Эти файлы хранятся только в этом браузере"));
+      body.append(fs);
     }
 
     function render() {
+      hello();
       if (view === "search" || view === "page") view = store.get("mus-view", "home");
       $$(".seg button", box).forEach((b) => b.classList.toggle("on", b.dataset.v === view));
       if (input.value.trim()) return search(input.value.trim());
@@ -635,7 +749,7 @@
     <button type="button" class="mp-like" aria-label="Нравится">♡</button>
     <button type="button" class="pl-btn mp-play" aria-label="Играть">▶</button>
     <button type="button" class="pl-btn mp-next" aria-label="Следующий">⏭</button></div>`;
-  player.hidden = false;
+  player.hidden = true;
   const mpBar = $(".mp-prog i", player);
   $(".mp-play", player).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
   $(".mp-next", player).addEventListener("click", () => Music.next());
@@ -655,6 +769,9 @@
     lk.classList.toggle("on", liked);
     lk.hidden = !online(t);
     player.classList.toggle("playing", Music.playing);
+    // Мини-плеер появляется, только когда есть что играть
+    player.hidden = !t;
+    document.documentElement.classList.toggle("has-mp", !!t);
   }
   Music.on(renderMini);
   Music.on(() => FP.render());
