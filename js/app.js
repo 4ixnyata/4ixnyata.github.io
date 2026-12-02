@@ -182,8 +182,14 @@
     } catch (e) { return [fall]; }
   }
   const live = (t) => (t.aid ? { ...t, src: `${AUDIUS}/tracks/${t.aid}/stream?${APP}`, resolve: () => resolveAudius(t.aid) } : t);
+  // Ключ трека (для лайков, плейлистов, подсветки) и «трек из интернета»
+  const tkey = (t) => (!t ? "" : t.aid ? "a:" + t.aid : t.yt ? "y:" + t.yt : "f:" + t.src);
+  const online = (t) => !!t && !!(t.aid || t.yt);
+  // Что сохраняем (без пустых полей — облако не любит undefined)
+  const slim = (t) => { const o = { title: t.title || "", artist: t.artist || "", art: t.art || "", dur: t.dur || 0 }; if (t.aid) o.aid = t.aid; if (t.yt) o.yt = t.yt; return o; };
   const playable = (t) => t.is_streamable !== false && !t.is_delete;
 
+  const PRESETS = ["MADK1D", "Дора", "Deltarune OST", "Undertale OST", "OG Buda", "FEDUK", "Хиты 2026", "Фонк"];
   const GENRES = [
     ["Hip-Hop/Rap", "🎤 Хип-хоп"], ["Electronic", "⚡ Электроника"], ["Pop", "🍭 Поп"], ["Lo-Fi", "☕ Lo-Fi"],
     ["Rock", "🎸 Рок"], ["R&B/Soul", "💜 R&B"], ["House", "🏠 House"], ["Trap", "🔥 Трэп"], ["Techno", "🌀 Техно"],
@@ -193,14 +199,14 @@
 
   // Нравится / плейлисты — в store (значит, синхронизируются с облаком)
   const likes = () => store.get("likes", []);
-  const isLiked = (t) => !!t && likes().some((x) => (t.aid ? x.aid === t.aid : x.src === t.src && !x.aid));
+  const isLiked = (t) => !!t && likes().some((x) => tkey(x) === tkey(t));
   function toggleLike(t) {
     if (!t) return;
-    if (t.id && !t.aid) { toast("Свои треки и так в «Моё» 🙂"); return; }
+    if (!online(t)) { toast("Свои треки и так в «Моё» 🙂"); return; }
     const L = likes();
     const on = !isLiked(t);
-    const keep = { aid: t.aid, title: t.title, artist: t.artist, art: t.art || "", dur: t.dur || 0, src: t.aid ? "" : t.src };
-    store.set("likes", on ? [keep, ...L] : L.filter((x) => (t.aid ? x.aid !== t.aid : x.src !== t.src)));
+    const keep = slim(t);
+    store.set("likes", on ? [keep, ...L] : L.filter((x) => tkey(x) !== tkey(t)));
     toast(on ? "❤️ Добавлено в «Нравится»" : "Убрано из «Нравится»");
     Sound.play(on ? "pop" : "tap");
     MusicTab.refreshHearts();
@@ -209,7 +215,7 @@
   }
   const lists = () => store.get("playlists", []);
   function addToList(t) {
-    if (!t || (t.id && !t.aid)) { toast("Свой файл нельзя добавить в плейлист"); return; }
+    if (!online(t)) { toast("Свой файл нельзя добавить в плейлист"); return; }
     const L = lists();
     const box = el("div", "sheet", `<div class="sheet-box"><h3>Добавить в плейлист</h3><div class="sheet-list"></div>
       <button type="button" class="btn ghost sheet-new">➕ Новый плейлист</button><button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
@@ -219,7 +225,7 @@
       b.type = "button";
       b.addEventListener("click", () => {
         const all = lists();
-        if (!all[i].tracks.some((x) => x.aid === t.aid)) all[i].tracks.push({ aid: t.aid, title: t.title, artist: t.artist, art: t.art || "", dur: t.dur || 0 });
+        if (!all[i].tracks.some((x) => tkey(x) === tkey(t))) all[i].tracks.push(slim(t));
         store.set("playlists", all);
         toast(`Добавлено в «${p.name}»`);
         box.remove();
@@ -231,7 +237,7 @@
     $(".sheet-new", box).addEventListener("click", () => {
       const name = (prompt("Название плейлиста", "Мой плейлист") || "").trim().slice(0, 40);
       if (!name) return;
-      store.set("playlists", [...lists(), { name, tracks: [{ aid: t.aid, title: t.title, artist: t.artist, art: t.art || "", dur: t.dur || 0 }] }]);
+      store.set("playlists", [...lists(), { name, tracks: [slim(t)] }]);
       toast(`Создан «${name}»`);
       box.remove();
       if (tab === "music") MusicTab.render();
@@ -249,7 +255,7 @@
   // Строка трека в списке
   function trackRow(t, i, list, label, opts = {}) {
     const r = el("div", "trk");
-    r.dataset.k = t.aid || t.src;
+    r.dataset.k = tkey(t);
     r.innerHTML = `<button type="button" class="trk-main">${opts.num ? `<span class="trk-n">${i + 1}</span>` : ""}${artHtml(t)}
       <span class="trk-txt"><b></b><small></small></span><span class="trk-dur">${t.dur ? mmss(t.dur) : ""}</span></button>
       <button type="button" class="trk-like" aria-label="Нравится"></button>
@@ -259,7 +265,7 @@
     $(".trk-main", r).addEventListener("click", () => {
       Sound.unlock();
       const cur = Music.current;
-      if (cur && (cur.aid ? cur.aid === t.aid : cur.src === t.src) && Music.label === label) { Music.toggle(); return; }
+      if (cur && tkey(cur) === tkey(t) && Music.label === label) { Music.toggle(); return; }
       Music.playQueue(list.map(live), i, label);
     });
     const like = $(".trk-like", r);
@@ -284,9 +290,135 @@
     return w;
   }
 
+  /* =====================================================================
+     YouTube: поиск (YouTube Data API) и плеер (официальный IFrame API)
+     ===================================================================== */
+  const YT_KEY = "AIzaSyAPKAOfW80MDR2P1-vpIUXYLVUBQvREu30"; // ключ проекта Firebase (публичный, ограничен сайтом)
+  const decode = (s) => { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; };
+  const isoDur = (s) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || "") || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+  // «Исполнитель - Песня (Official Video)» → { artist, title }
+  function cleanYT(title, channel) {
+    let t = decode(title).replace(/\s*[([【]\s*(official|оф\w*|lyric|текст|клип|audio|video|music video|mv|hd|4k|премьера|premiere)[^)\]】]*[)\]】]/gi, "").replace(/\s*\|.*$/, "").trim();
+    let a = decode(channel).replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+    const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(t);
+    if (m) { a = m[1].trim(); t = m[2].trim(); }
+    return { title: t || decode(title), artist: a };
+  }
+  // Кэш поиска на 3 дня: у YouTube дневной лимит запросов
+  const ytCache = {
+    get(q) { try { const c = JSON.parse(localStorage.getItem("ytc:" + q)); return c && Date.now() - c.t < 3 * 864e5 ? c.v : null; } catch (e) { return null; } },
+    set(q, v) {
+      try { localStorage.setItem("ytc:" + q, JSON.stringify({ t: Date.now(), v })); } catch (e) {
+        // место кончилось — чистим старый кэш
+        try { Object.keys(localStorage).filter((k) => k.startsWith("ytc:")).forEach((k) => localStorage.removeItem(k)); } catch (e2) { /* ничего */ }
+      }
+    },
+  };
+  async function ytSearch(q) {
+    const key = q.toLowerCase().trim();
+    const c = ytCache.get(key);
+    if (c) return c;
+    const p = new URLSearchParams({ part: "snippet", type: "video", videoEmbeddable: "true", maxResults: "25", relevanceLanguage: "ru", q, key: YT_KEY });
+    const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + p);
+    const j = await r.json();
+    if (!r.ok) {
+      const reason = j && j.error && (j.error.errors && j.error.errors[0] && j.error.errors[0].reason || j.error.status);
+      const e = new Error("yt " + reason); e.reason = reason || "";
+      throw e;
+    }
+    const items = (j.items || []).filter((it) => it.id && it.id.videoId);
+    // Длительность — отдельным дешёвым запросом
+    let durs = {};
+    try {
+      const r2 = await fetch("https://www.googleapis.com/youtube/v3/videos?" + new URLSearchParams({ part: "contentDetails", id: items.map((it) => it.id.videoId).join(","), key: YT_KEY }));
+      const j2 = await r2.json();
+      (j2.items || []).forEach((v) => { durs[v.id] = isoDur(v.contentDetails && v.contentDetails.duration); });
+    } catch (e) { /* без длительности тоже ок */ }
+    const list = items.map((it) => {
+      const s = it.snippet, th = s.thumbnails || {};
+      const { title, artist } = cleanYT(s.title, s.channelTitle);
+      return { yt: it.id.videoId, title, artist, art: (th.high || th.medium || th.default || {}).url || "", dur: durs[it.id.videoId] || 0 };
+    }).filter((t) => !t.dur || t.dur < 20 * 60); // часовые сборники не нужны
+    ytCache.set(key, list);
+    return list;
+  }
+
+  // Плеер YouTube: невидимый, пока закрыт большой плеер; в большом плеере — вместо обложки
+  const YTP = (() => {
+    const box = el("div", "ytbox");
+    const slot = el("div");
+    box.append(slot);
+    document.body.append(box);
+    let player = null, ready = null, paused = true, curId = null, timer = 0, startT = 0;
+    function api() {
+      if (!ready) ready = new Promise((res, rej) => {
+        const prev = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(); };
+        const s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        s.onerror = () => { ready = null; rej(new Error("yt api")); };
+        document.head.append(s);
+      }).then(() => new Promise((res) => {
+        player = new YT.Player(slot, {
+          width: "100%", height: "100%",
+          playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, iv_load_policy: 3, fs: 0, modestbranding: 1 },
+          events: { onReady: () => { player.setVolume(Math.round(Music.volume * 100)); res(); }, onStateChange: onState, onError: onErr },
+        });
+      }));
+      return ready;
+    }
+    function tick(on) {
+      clearInterval(timer);
+      if (on) timer = setInterval(() => Music.notify("time", eng), 300);
+    }
+    function onState(e) {
+      const S = YT.PlayerState;
+      if (e.data === S.PLAYING) { paused = false; tick(true); Music.notify("play", eng); Music.notify("playing", eng); }
+      else if (e.data === S.PAUSED) { paused = true; tick(false); Music.notify("pause", eng); }
+      else if (e.data === S.ENDED) { paused = true; tick(false); Music.notify("ended", eng); }
+      else if (e.data === S.BUFFERING) Music.notify("wait", eng);
+    }
+    function onErr() { paused = true; tick(false); Music.notify("error", eng); }
+    const eng = {
+      load(id, play) {
+        curId = id; paused = !play; startT = Date.now();
+        box.classList.add("on");
+        api().then(() => {
+          if (curId !== id) return;
+          if (play) player.loadVideoById(id); else player.cueVideoById(id);
+          // На iPhone YouTube иногда не стартует без касания самого видео
+          if (play) setTimeout(() => {
+            if (curId === id && !paused && player.getPlayerState && player.getPlayerState() !== YT.PlayerState.PLAYING && player.getPlayerState() !== YT.PlayerState.BUFFERING) {
+              FP.open();
+              toast("Нажми на видео ▶, чтобы запустить");
+            }
+          }, 3500);
+        }).catch(() => { toast("YouTube не загрузился 😕 (в России может понадобиться VPN)"); onErr(); });
+        Music.notify("wait", eng);
+      },
+      play() { paused = false; if (player && player.playVideo) player.playVideo(); },
+      pause() { paused = true; if (player && player.pauseVideo) player.pauseVideo(); },
+      stop() { paused = true; curId = null; tick(false); box.classList.remove("on"); if (player && player.stopVideo) player.stopVideo(); },
+      get paused() { return paused; },
+      get time() { return player && player.getCurrentTime ? player.getCurrentTime() || 0 : 0; },
+      get dur() { return player && player.getDuration ? player.getDuration() || 0 : 0; },
+      seek(s) { if (player && player.seekTo) player.seekTo(s, true); },
+      setVol(v) { if (player && player.setVolume) player.setVolume(Math.round(v * 100)); },
+    };
+    Music.register("yt", eng);
+    // Видео поверх обложки в большом плеере
+    function place(target) {
+      if (!target) { box.classList.remove("show"); box.style.cssText = ""; return; }
+      const r = target.getBoundingClientRect();
+      box.classList.add("show");
+      Object.assign(box.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    }
+    return { eng, place, warm: () => api().catch(() => {}) };
+  })();
+
   const MusicTab = (() => {
     const box = $('[data-tab="music"]', home);
-    box.innerHTML = `<header class="sec-head"><h1>Музыка</h1><p>миллионы бесплатных треков из Audius</p></header>
+    box.innerHTML = `<header class="sec-head"><h1>Музыка</h1><p>YouTube + Audius: ищи что угодно</p></header>
       <label class="search"><span>🔍</span><input type="search" placeholder="Песня или исполнитель…" enterkeyhint="search" autocomplete="off"></label>
       <div class="seg"><button type="button" data-v="home">🔥 Главная</button><button type="button" data-v="mine">❤️ Моё</button></div>
       <div class="m-body"></div>`;
@@ -309,6 +441,7 @@
       input.value = "";
       render();
     });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && input.value.trim()) { clearTimeout(sTimer); input.blur(); search(input.value.trim(), true); } });
     input.addEventListener("input", () => {
       clearTimeout(sTimer);
       sTimer = setTimeout(() => { if (input.value.trim()) search(input.value.trim()); else render(); }, 350);
@@ -321,29 +454,56 @@
       where.replaceChildren(p);
     }
 
-    async function search(q) {
+    async function search(q, now) {
       const my = ++sReq;
       view = "search";
       $$(".seg button", box).forEach((b) => b.classList.remove("on"));
-      body.replaceChildren(loading());
+      body.innerHTML = "";
+      const ys = el("section", "m-sec", "<h3>▶️ YouTube</h3>");
+      const yh = el("div");
+      ys.append(yh);
+      const as = el("section", "m-sec", "<h3>🎧 Audius</h3>");
+      const ah = el("div");
+      ah.append(loading());
+      as.append(ah);
+      body.append(ys, as);
+      // YouTube: из кэша сразу, иначе — когда перестали печатать (лимит запросов в день)
+      const ytGo = () => {
+        if (my !== sReq) return;
+        yh.replaceChildren(loading());
+        ytSearch(q).then((list) => {
+          if (my !== sReq) return;
+          yh.replaceChildren(trackList(list, "YouTube: " + q, { empty: "Ничего не нашлось" }));
+        }).catch((e) => {
+          if (my !== sReq) return;
+          const r = e.reason || "";
+          const txt = /quota|dailyLimit|rateLimit/i.test(r) ? "Лимит поиска YouTube на сегодня закончился — попробуй завтра. То, что уже искали, работает."
+            : /accessNotConfigured|SERVICE_DISABLED|BLOCKED|forbidden|PERMISSION|keyInvalid|ipRefererBlocked/i.test(r) ? "Поиск YouTube ещё не включён 🛠"
+              : "YouTube не отвечает 😕 (в России может понадобиться VPN)";
+          const p = el("div", "m-fail", `<p>${txt}</p><button type="button" class="btn ghost">Ещё раз</button>`);
+          $("button", p).addEventListener("click", () => { ytCache.set(q.toLowerCase().trim(), null); ytGo(); });
+          yh.replaceChildren(p);
+        });
+      };
+      if (ytCache.get(q.toLowerCase().trim()) || now) ytGo();
+      else { yh.append(loading()); setTimeout(ytGo, 900); }
+      // Audius
       try {
         const [tr, us] = await Promise.all([
           cached("s:" + q, () => api(`/tracks/search?query=${encodeURIComponent(q)}`)),
           cached("u:" + q, () => api(`/users/search?query=${encodeURIComponent(q)}`).catch(() => [])),
         ]);
         if (my !== sReq) return;
-        body.innerHTML = "";
+        ah.innerHTML = "";
         const artists = us.filter((u) => u.track_count > 0).slice(0, 8);
         if (artists.length) {
-          const s = el("section", "m-sec", "<h3>Исполнители</h3><div class=\"h-scroll\"></div>");
-          artists.forEach((u) => $(".h-scroll", s).append(artistTile(u)));
-          body.append(s);
+          const sc = el("div", "h-scroll");
+          artists.forEach((u) => sc.append(artistTile(u)));
+          ah.append(sc);
         }
         const list = tr.filter(playable).map(fromAudius);
-        const s = el("section", "m-sec", "<h3>Треки</h3>");
-        s.append(trackList(list, "Поиск: " + q, { empty: "Ничего не нашлось. Попробуй по-английски или другое название." }));
-        body.append(s);
-      } catch (e) { if (my === sReq) fail(body, () => search(q)); }
+        ah.append(trackList(list.slice(0, 15), "Audius: " + q, { empty: "Ничего не нашлось" }));
+      } catch (e) { if (my === sReq) ah.replaceChildren(el("p", "empty", "Audius сейчас недоступен")); }
     }
 
     function artistTile(u) {
@@ -395,6 +555,14 @@
 
     function renderHome() {
       body.innerHTML = "";
+      // Быстрые подборки (поиск YouTube)
+      const qs = el("section", "m-sec", "<h3>⚡ Быстрый поиск</h3><div class=\"chips qchips\"></div>");
+      PRESETS.forEach((q) => {
+        const b = el("button", "chip-btn", esc(q));
+        b.type = "button";
+        b.addEventListener("click", () => { Sound.play("tap"); input.value = q; search(q, true); scrollTo(0, 0); });
+        $(".qchips", qs).append(b);
+      });
       // Жанры
       const gs = el("section", "m-sec", "<h3>Жанры</h3><div class=\"genres\"></div>");
       GENRES.forEach(([g, name], i) => {
@@ -414,7 +582,7 @@
       const tHolder = el("div");
       tHolder.append(loading());
       ts.append(tHolder);
-      body.append(ts, ps, gs);
+      body.append(qs, ts, ps, gs);
       const loadT = () => cached("trend", () => api("/tracks/trending", "&time=week&limit=40"))
         .then((l) => { const list = l.filter(playable).map(fromAudius); tHolder.replaceChildren(trackList(list, "В тренде", { num: true })); })
         .catch(() => fail(tHolder, loadT));
@@ -477,13 +645,13 @@
       const cur = Music.current;
       $$(".trk", box).forEach((r) => {
         const k = r.dataset.k;
-        const liked = likes().some((x) => x.aid === k);
+        const liked = likes().some((x) => tkey(x) === k);
         const lk = $(".trk-like", r);
         const h = liked ? "♥" : "♡";
         if (lk && lk.textContent !== h) lk.textContent = h; // без лишних изменений — иначе MutationObserver зациклится
         if (lk) lk.classList.toggle("on", liked);
-        r.classList.toggle("cur", !!cur && (cur.aid || cur.src) === k);
-        r.classList.toggle("playing", !!cur && (cur.aid || cur.src) === k && Music.playing);
+        r.classList.toggle("cur", !!cur && tkey(cur) === k);
+        r.classList.toggle("playing", !!cur && tkey(cur) === k && Music.playing);
       });
     }
     new MutationObserver(() => refreshHearts()).observe(body, { childList: true, subtree: true });
@@ -518,20 +686,19 @@
     const liked = isLiked(t);
     lk.textContent = liked ? "♥" : "♡";
     lk.classList.toggle("on", liked);
-    lk.hidden = !t || (!!t.id && !t.aid) || !t.aid && !t.src.startsWith("http");
+    lk.hidden = !online(t);
     player.classList.toggle("playing", Music.playing);
   }
   Music.on(renderMini);
   Music.on(() => FP.render());
-  Music.audio.addEventListener("timeupdate", () => {
-    const a = Music.audio;
-    mpBar.style.width = a.duration ? (a.currentTime / a.duration) * 100 + "%" : "0";
+  Music.onTime(() => {
+    const d = Music.duration;
+    mpBar.style.width = d ? Math.min(100, (Music.time / d) * 100) + "%" : "0";
     FP.time();
   });
-  Music.audio.addEventListener("loadedmetadata", () => FP.time());
-  // Пока трек грузится — крутилка на кнопке
-  Music.audio.addEventListener("waiting", () => player.classList.add("wait"));
-  ["playing", "pause", "error"].forEach((ev) => Music.audio.addEventListener(ev, () => player.classList.remove("wait")));
+  // Пока трек грузится — пульсирует кнопка
+  Music.onWait((on) => player.classList.toggle("wait", on));
+  Music.on(() => { if (!Music.playing) player.classList.remove("wait"); });
 
   const FP = (() => {
     const fp = $("#fullplayer");
@@ -567,14 +734,18 @@
     $(".fp-add", fp).addEventListener("click", () => addToList(Music.current));
     $(".fp-q", fp).addEventListener("click", () => { const q = $(".fp-queue", fp); q.hidden = !q.hidden; if (!q.hidden) { renderQueue(); q.scrollIntoView({ behavior: "smooth" }); } });
     const vol = $(".fp-vol input", fp);
-    vol.value = Music.audio.volume;
+    vol.value = Music.volume;
     vol.addEventListener("input", () => Music.setVol(+vol.value));
-    seek.addEventListener("input", () => { seeking = true; const a = Music.audio; if (a.duration) $(".fp-cur", fp).textContent = mmss((seek.value / 1000) * a.duration); });
-    seek.addEventListener("change", () => { const a = Music.audio; if (a.duration) a.currentTime = (seek.value / 1000) * a.duration; seeking = false; });
+    seek.addEventListener("input", () => { seeking = true; const d = Music.duration; if (d) $(".fp-cur", fp).textContent = mmss((seek.value / 1000) * d); });
+    seek.addEventListener("change", () => { const d = Music.duration; if (d) Music.seek((seek.value / 1000) * d); seeking = false; });
     // Свайп вниз — свернуть
     let y0 = null;
     fp.addEventListener("touchstart", (e) => { if (e.target.closest(".fp-art-wrap, .fp-top")) y0 = e.touches[0].clientY; }, { passive: true });
     fp.addEventListener("touchend", (e) => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) close(); y0 = null; });
+    // Видео YouTube лежит поверх обложки и едет вместе с ней
+    const placeVideo = () => YTP.place(!fp.hidden && Music.engine === "yt" && Music.current && Music.current.yt ? $(".fp-art", fp) : null);
+    fp.addEventListener("scroll", placeVideo, { passive: true });
+    addEventListener("resize", placeVideo);
 
     function renderQueue() {
       const q = $(".fp-qlist", fp);
@@ -610,17 +781,18 @@
       const liked = isLiked(t), lk = $(".fp-like", fp);
       lk.textContent = liked ? "♥" : "♡";
       lk.classList.toggle("on", liked);
-      lk.hidden = !t || !t.aid;
-      $(".fp-add", fp).hidden = !t || !t.aid;
+      lk.hidden = !online(t);
+      $(".fp-add", fp).hidden = !online(t);
       if (!$(".fp-queue", fp).hidden) renderQueue();
+      placeVideo();
       time();
     }
     function time() {
       if (fp.hidden) return;
-      const a = Music.audio, d = a.duration || (Music.current && Music.current.dur) || 0;
+      const d = Music.duration, now = Music.time;
       if (!seeking) {
-        seek.value = d ? (a.currentTime / d) * 1000 : 0;
-        $(".fp-cur", fp).textContent = mmss(a.currentTime);
+        seek.value = d ? (now / d) * 1000 : 0;
+        $(".fp-cur", fp).textContent = mmss(now);
       }
       seek.style.setProperty("--p", (seek.value / 10) + "%");
       $(".fp-dur", fp).textContent = mmss(d);
@@ -632,10 +804,12 @@
       document.documentElement.classList.remove("pl-open");
       lastFpArt = null;
       render();
+      setTimeout(placeVideo, 320); // после анимации открытия
     }
     function close() {
       fp.hidden = true;
       document.documentElement.classList.remove("fp-on");
+      YTP.place(null);
     }
     addEventListener("keydown", (e) => { if (e.key === "Escape" && !fp.hidden) { e.stopImmediatePropagation(); close(); } }, true);
     return { open, close, render, time };

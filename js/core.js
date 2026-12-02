@@ -106,15 +106,57 @@
       t.onerror = () => rej(t.error);
     }));
 
-    /* Очередь: что сейчас играет (свои треки, тренды Audius, поиск, плейлист…).
-       Трек: { title, artist, src, art?, dur?, aid? (Audius), id? (свой файл) } */
+    /* Очередь: что сейчас играет (свои треки, Audius, YouTube, плейлист…).
+       Трек: { title, artist, src?, art?, dur?, aid? (Audius), yt? (YouTube), id? (свой файл) } */
     const audio = new Audio();
     audio.preload = "none";
-    audio.volume = store.get("mus-vol", 0.8);
+    let vol = store.get("mus-vol", 0.8);
+    audio.volume = vol;
     let lib = BUILT.slice(), queue = lib, qLabel = "Мои треки", idx = Math.min(store.get("mus-idx", 0), BUILT.length - 1);
     let shuffle = store.get("mus-shuffle", false), repeat = store.get("mus-repeat", "all"); // all | one | off
-    const subs = [];
+    const subs = [], timeSubs = [], waitSubs = [];
     const emit = () => { subs.forEach((f) => f()); dispatchEvent(new Event("arcade-music")); };
+
+    /* Движки: обычный <audio> и внешние (YouTube — его подключает js/app.js).
+       У каждого: load(src, play), play(), pause(), stop(), paused, time, dur, seek(s), setVol(v) */
+    const htmlEng = {
+      load(src, play) { audio.src = src; if (play) audio.play().catch(() => {}); },
+      play() { audio.play().catch(() => {}); },
+      pause() { audio.pause(); },
+      stop() { audio.pause(); audio.removeAttribute("src"); try { audio.load(); } catch (e) { /* ничего */ } },
+      get paused() { return audio.paused; },
+      get time() { return audio.currentTime || 0; },
+      get dur() { return audio.duration || 0; },
+      seek(s) { audio.currentTime = s; },
+      setVol(v) { audio.volume = v; },
+    };
+    const engines = { html: htmlEng };
+    let eng = htmlEng, loaded = false;
+    const engFor = (t) => (t && t.yt && engines.yt ? engines.yt : htmlEng);
+
+    // События от движков
+    let errs = 0;
+    function notify(type, from) {
+      if (from && from !== eng) return; // старый движок — не слушаем
+      if (type === "play" || type === "pause") emit();
+      else if (type === "playing") { errs = 0; waitSubs.forEach((f) => f(false)); emit(); }
+      else if (type === "wait") waitSubs.forEach((f) => f(true));
+      else if (type === "time") timeSubs.forEach((f) => f());
+      else if (type === "ended") next(true);
+      else if (type === "error") { waitSubs.forEach((f) => f(false)); if (errs++ < 3) next(); }
+    }
+    audio.addEventListener("play", () => notify("play", htmlEng));
+    audio.addEventListener("pause", () => notify("pause", htmlEng));
+    audio.addEventListener("playing", () => notify("playing", htmlEng));
+    audio.addEventListener("waiting", () => notify("wait", htmlEng));
+    audio.addEventListener("timeupdate", () => notify("time", htmlEng));
+    audio.addEventListener("loadedmetadata", () => notify("time", htmlEng));
+    audio.addEventListener("ended", () => notify("ended", htmlEng));
+    audio.addEventListener("error", () => {
+      if (eng !== htmlEng || !audio.getAttribute("src")) return;
+      if (ui < urls.length - 1) { audio.src = urls[++ui]; audio.play().catch(() => {}); return; } // следующее зеркало
+      notify("error", htmlEng);
+    });
 
     async function loadCustom() {
       try {
@@ -136,31 +178,36 @@
       emit();
     }
 
-    // У треков из интернета адрес узнаём прямо перед игрой (t.resolve → список зеркал)
+    // У треков Audius адрес узнаём прямо перед игрой (t.resolve → список зеркал)
     let selTok = 0, urls = [], ui = 0;
     function select(i, play = true) {
       if (!queue.length) return;
       idx = (i + queue.length) % queue.length;
       if (queue === lib) store.set("mus-idx", idx < BUILT.length ? idx : 0);
       const t = queue[idx], my = ++selTok;
-      const start = (list) => {
-        if (my !== selTok) return; // уже выбрали другой трек
-        urls = list.length ? list : [t.src]; ui = 0;
-        audio.src = urls[0];
-        if (play) audio.play().catch(() => {});
-      };
-      if (t.urls && Date.now() - t.at < 15 * 60e3) start(t.urls); // свежие ссылки — сразу (важно для iPhone)
-      else if (t.resolve) { audio.pause(); t.resolve().then(start, () => start([t.src])); } else start([t.src]);
+      const e = engFor(t);
+      if (e !== eng) { eng.stop(); eng = e; eng.setVol(vol); }
+      loaded = true;
+      if (t.yt) eng.load(t.yt, play);
+      else {
+        const start = (list) => {
+          if (my !== selTok) return; // уже выбрали другой трек
+          urls = list.length ? list : [t.src]; ui = 0;
+          htmlEng.load(urls[0], play);
+        };
+        if (t.urls && Date.now() - t.at < 15 * 60e3) start(t.urls); // свежие ссылки — сразу (важно для iPhone)
+        else if (t.resolve) { audio.pause(); t.resolve().then(start, () => start([t.src])); } else start([t.src]);
+      }
       setMeta();
       emit();
     }
     function toggle() {
-      if (!audio.src) return select(idx);
-      if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+      if (!loaded) return select(idx);
+      if (eng.paused) eng.play(); else eng.pause();
     }
     function next(auto) {
       if (!queue.length) return;
-      if (auto && repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+      if (auto && repeat === "one") { eng.seek(0); eng.play(); return; }
       if (shuffle && queue.length > 1) { let j; do j = (Math.random() * queue.length) | 0; while (j === idx); return select(j); }
       if (auto && repeat === "off" && idx === queue.length - 1) { emit(); return; }
       select(idx + 1);
@@ -178,19 +225,9 @@
         navigator.mediaSession.setActionHandler("pause", toggle);
         navigator.mediaSession.setActionHandler("previoustrack", () => select(idx - 1));
         navigator.mediaSession.setActionHandler("nexttrack", () => next());
-        navigator.mediaSession.setActionHandler("seekto", (d) => { if (d.seekTime != null) audio.currentTime = d.seekTime; });
+        navigator.mediaSession.setActionHandler("seekto", (d) => { if (d.seekTime != null) eng.seek(d.seekTime); });
       } catch (e) { /* не везде есть */ }
     }
-    audio.addEventListener("ended", () => next(true));
-    audio.addEventListener("play", emit);
-    audio.addEventListener("pause", emit);
-    let errs = 0;
-    audio.addEventListener("error", () => {
-      if (!audio.src) return;
-      if (ui < urls.length - 1) { audio.src = urls[++ui]; audio.play().catch(() => {}); return; } // следующее зеркало
-      if (errs++ < 3) next();
-    });
-    audio.addEventListener("playing", () => { errs = 0; });
 
     return {
       audio,
@@ -199,18 +236,28 @@
       get label() { return qLabel; },
       get idx() { return idx; },
       get current() { return queue[idx] || null; },
-      get playing() { return !audio.paused; },
+      get playing() { return loaded && !eng.paused; },
       get shuffle() { return shuffle; },
       get repeat() { return repeat; },
+      get volume() { return vol; },
+      get time() { return eng.time; },
+      get duration() { return eng.dur || (queue[idx] && queue[idx].dur) || 0; },
+      get engine() { return eng === htmlEng ? "html" : "yt"; },
+      seek(s) { eng.seek(s); },
       select, toggle,
       next: () => next(),
-      prev: () => (audio.currentTime > 3 ? (audio.currentTime = 0) : select(idx - 1)),
+      prev: () => (eng.time > 3 ? eng.seek(0) : select(idx - 1)),
       // Играть список треков (например, тренды) с i-го
       playQueue(tracks, i = 0, label = "") { queue = tracks.slice(); qLabel = label; select(i); },
       playLibrary(i) { queue = lib; qLabel = "Мои треки"; select(i); },
       setShuffle(v) { shuffle = v; store.set("mus-shuffle", v); emit(); },
       setRepeat(v) { repeat = v; store.set("mus-repeat", v); emit(); },
-      setVol(v) { audio.volume = v; store.set("mus-vol", v); },
+      setVol(v) { vol = v; eng.setVol(v); store.set("mus-vol", v); },
+      // Подключить внешний движок (YouTube) и сообщать о его событиях
+      register(name, e) { engines[name] = e; e.setVol(vol); },
+      notify,
+      onTime(f) { timeSubs.push(f); },
+      onWait(f) { waitSubs.push(f); },
       async add(files) {
         for (const f of files) {
           if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(f.name)) continue;
@@ -220,7 +267,7 @@
       },
       async remove(id) {
         const wasCur = queue[idx] && queue[idx].id === id;
-        if (wasCur) { audio.pause(); audio.removeAttribute("src"); }
+        if (wasCur) { eng.stop(); loaded = false; }
         try { await tx("readwrite", (s) => s.delete(id)); } catch (e) { /* ничего */ }
         await loadCustom();
         if (wasCur) { idx = 0; emit(); }
