@@ -710,7 +710,7 @@
       }
       const add = el("label", "btn ghost", `➕ Добавить mp3 с устройства<input type="file" accept="audio/*" multiple hidden>`);
       $("input", add).addEventListener("change", (e) => { Music.add([...e.target.files]).then(() => { if (view === "mine") renderMine(); }); e.target.value = ""; });
-      fs.append(add, el("p", "note", "Эти файлы хранятся только в этом браузере"));
+      fs.append(add, el("p", "note", "Эти файлы хранятся только в этом браузере — не в аккаунте. При выходе из аккаунта они остаются"));
       body.append(fs);
     }
 

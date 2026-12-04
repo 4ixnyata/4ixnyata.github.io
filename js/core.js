@@ -47,6 +47,17 @@
       } catch (e) { /* нет доступа */ }
       return o;
     },
+    // Стереть все данные сайта на этом устройстве (сохранения, настройки, кэш поиска)
+    clear() {
+      try {
+        const ks = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("arcade-") || k.startsWith("ytc:"))) ks.push(k);
+        }
+        ks.forEach((k) => localStorage.removeItem(k));
+      } catch (e) { /* нет доступа */ }
+    },
   };
 
   /* ---------- Звук: короткие 8-битные «пики» через Web Audio, без файлов ---------- */
@@ -289,6 +300,8 @@
       },
       on(f) { subs.push(f); },
       init: loadCustom,
+      // Остановить музыку (при выходе из аккаунта). Свои mp3 не трогаем — они живут в браузере, не в аккаунте
+      stopAll() { try { eng.stop(); } catch (e) { /* ничего */ } loaded = false; emit(); },
     };
   })();
 

@@ -108,7 +108,28 @@
     } finally { store.quiet = false; }
     return changed;
   }
+  // Сбросить устройство «до нуля»: стереть сохранения и кэш — и перезагрузить.
+  // Свои mp3 (IndexedDB) остаются: они принадлежат браузеру, а не аккаунту
+  let wiping = false;
+  async function resetDevice(msg) {
+    wiping = true;
+    store.quiet = true;
+    try { Arcade.Music.stopAll(); } catch (e) { /* ничего */ }
+    store.clear();
+    try { if (msg) sessionStorage.setItem("arcade-toast", msg); } catch (e) { /* ничего */ }
+    location.reload();
+  }
+  // Сообщение после перезагрузки (например, «Вы вышли»)
+  try {
+    const m = sessionStorage.getItem("arcade-toast");
+    if (m) { sessionStorage.removeItem("arcade-toast"); addEventListener("load", () => setTimeout(() => Arcade.toast && Arcade.toast(m), 400)); }
+  } catch (e) { /* ничего */ }
+
   async function pull(uid) {
+    // На устройстве остались данные другого аккаунта (со старой версии сайта) —
+    // не смешиваем их с этим аккаунтом, а стираем и начинаем с чистого листа
+    const prev = store.get("sync-uid", null);
+    if (prev && prev !== uid) { await resetDevice(); return; }
     const ref = db.collection("users").doc(uid);
     const snap = await ref.get();
     const cloud = snap.exists ? snap.data() : null;
@@ -163,8 +184,8 @@
     pushT = setTimeout(go, 1500);
   }
   // Перед закрытием страницы — отправить, что успели
-  addEventListener("pagehide", () => { if (dirty.size) push(true); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden && dirty.size) push(true); });
+  addEventListener("pagehide", () => { if (dirty.size && !wiping) push(true); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && dirty.size && !wiping) push(true); });
   // Отправить свои рекорды во все таблицы, где они лучше облачных
   async function pushBoards(only) {
     if (!Cloud.user) return;
@@ -181,7 +202,7 @@
     }
   }
   addEventListener("arcade-store", (e) => {
-    if (!Cloud.user || store.quiet) return;
+    if (!Cloud.user || store.quiet || wiping) return;
     const k = e.detail.k;
     if (LOCAL.test(k)) return;
     dirty.add(k);
@@ -257,9 +278,14 @@
       box.innerHTML = `<h3>☁️ Аккаунт</h3><p class="note">Рекорды, монетки, лайки и плейлисты сохраняются в облаке — заходи с любого устройства.</p>
         <button type="button" class="btn ghost acc-out">Выйти</button>`;
       $(".acc-out", box).addEventListener("click", async () => {
-        if (!confirm("Выйти из аккаунта? Сохранения на этом устройстве останутся.")) return;
+        if (!confirm("Выйти из аккаунта?\nВсё в аккаунте сохранится, а с этого устройства данные будут удалены (рекорды, плейлисты, лайки). Свои mp3-файлы останутся.")) return;
+        // Сначала досылаем в облако то, что ещё не ушло
+        try { await push(true); } catch (e) { /* ничего */ }
+        if (dirty.size && !confirm("Не удалось сохранить последние изменения в облако (нет связи). Всё равно выйти?")) return;
+        if (unsub) { unsub(); unsub = null; }
+        wiping = true;
         await auth.signOut();
-        Arcade.toast("Вы вышли");
+        await resetDevice("Вы вышли");
       });
       return;
     }
