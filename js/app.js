@@ -132,13 +132,11 @@
   function renderGames() {
     $$(".chip-btn", tools).forEach((b) => b.classList.toggle("on", b.dataset.c === cat));
     const byId = (id) => defs.find((d) => d.id === id);
-    // Ряды «Избранное» и «Недавние» — только без поиска и фильтра
+    // Ряд «Избранное» — только без поиска и фильтра
     rows.innerHTML = "";
     if (!query && cat === "all") {
       const f = row("⭐ Избранное", favs().map(byId).filter(Boolean));
-      const r = row("🕘 Недавние", store.get("recent", []).map(byId).filter(Boolean));
       if (f) rows.append(f);
-      if (r) rows.append(r);
     }
     const c = CATS.find((x) => x.id === cat);
     let list = defs.filter((d) => !c.ids || c.ids.includes(d.id));
@@ -343,15 +341,6 @@
     ytCache.set(key, list);
     return list;
   }
-
-  // «Недавно слушал»: последние 30 треков из интернета
-  let histKey = "";
-  Music.on(() => {
-    const t = Music.current;
-    if (!t || !online(t) || !Music.playing || tkey(t) === histKey) return;
-    histKey = tkey(t);
-    store.set("mus-hist", [slim(t), ...store.get("mus-hist", []).filter((x) => tkey(x) !== histKey)].slice(0, 30));
-  });
 
   // Плеер YouTube: невидимый, пока закрыт большой плеер; в большом плеере — вместо обложки
   const YTP = (() => {
@@ -633,24 +622,10 @@
       $(".mu-hero-play", heroEl).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
       body.append(heroEl);
       renderHero();
-      const hist = store.get("mus-hist", []);
-      // Пусто — подсказка, с чего начать
-      if (!Music.current && !hist.length) {
+      // Ничего не играет — подсказка, с чего начать
+      if (!Music.current) {
         const w = el("section", "mu-welcome", `<b>🎧</b><h3>Найди любимые треки</h3><p>Напиши в поиске песню или исполнителя, жми ♡ и собирай свои плейлисты — они сохраняются в аккаунте.</p>`);
         body.append(w);
-      }
-      // Недавно слушал — обложками
-      if (hist.length) {
-        const hs = el("section", "m-sec", "<h3>🕘 Недавно слушал</h3><div class=\"h-scroll\"></div>");
-        hist.slice(0, 15).forEach((t, i) => {
-          const b = el("button", "tile", `${artHtml(t, "tile-img")}<b></b><small></small>`);
-          b.type = "button";
-          $("b", b).textContent = t.title;
-          $("small", b).textContent = t.artist;
-          b.addEventListener("click", () => playList(hist, i, "Недавние"));
-          $(".h-scroll", hs).append(b);
-        });
-        body.append(hs);
       }
       // Твои плейлисты — быстрый доступ
       const L = likes(), P = lists();

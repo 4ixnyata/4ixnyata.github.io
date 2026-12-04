@@ -1184,8 +1184,9 @@ html:not(.has-mp) { --mph: 0px; }
 
 /* Страница плейлиста / подборки */
 .mu-page { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; margin: 10px -16px 6px; padding: 14px 16px 16px; }
-.mu-page-bg { position: absolute; inset: 0; background: linear-gradient(180deg, hsl(var(--h) 80% 40% / .55), transparent); border-radius: 0 0 24px 24px; }
-.mu-page > *:not(.mu-page-bg) { position: relative; }
+.mu-page-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: linear-gradient(180deg, hsl(var(--h) 80% 40% / .55), transparent); border-radius: 0 0 24px 24px; }
+/* Содержимое шапки — над фоном (кнопка «←» стоит в разметке раньше фона, без z-index фон её закрывал) */
+.mu-page > *:not(.mu-page-bg) { position: relative; z-index: 1; }
 .mu-page .m-back { align-self: flex-start; }
 .mu-page .cover { width: min(210px, 56vw); margin-top: 4px; box-shadow: 0 24px 50px -16px rgba(0, 0, 0, .95); }
 .mu-page-txt small { display: block; margin-top: 14px; font-size: 12px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: rgba(255, 255, 255, .7); }

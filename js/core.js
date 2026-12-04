@@ -472,7 +472,6 @@
     const c2 = document.createElement("div"); c2.className = "g-controls"; controls.replaceWith(c2); controls = c2;
 
     cur = { def, inst: null, mode: "", running: false, paused: false };
-    store.set("recent", [def.id, ...store.get("recent", []).filter((x) => x !== def.id)].slice(0, 8)); // «недавние» на главной
     document.documentElement.classList.add("in-game");
     home.hidden = true;
     scr.hidden = false;
