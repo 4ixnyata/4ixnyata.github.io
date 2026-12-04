@@ -967,7 +967,9 @@ html.fp-on { overflow: hidden; }
 .mini-card .c-name { font-size: 13px; line-height: 1.15; }
 .mini-card:active { transform: scale(.95); }
 .c-fav { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; font-size: 20px; color: rgba(255, 255, 255, .35); border-radius: 50%; }
-.c-fav.on { color: #ffe53d; text-shadow: 0 0 10px #ffe53d; }
+.c-fav { display: grid; place-items: center; }
+.c-fav.on { color: #ffe53d; }
+.c-fav.on .ic { fill: currentColor; filter: drop-shadow(0 0 6px #ffe53d); }
 .card .c-txt { padding-right: 18px; }
 /* При фильтре не растягиваем первую карточку */
 .cards.filtered .card:first-child:not(:last-child) { grid-column: auto; flex-direction: column; align-items: stretch; gap: 6px; }
@@ -1214,3 +1216,37 @@ html:not(.has-mp) { --mph: 0px; }
 .mu-files summary { cursor: pointer; font-weight: 900; color: var(--mute); list-style: none; }
 .mu-files summary::-webkit-details-marker { display: none; }
 .mu-files .btn { margin-top: 10px; min-height: 44px; font-size: 15px; text-align: center; cursor: pointer; }
+
+/* ---------- Иконки интерфейса (SVG из js/core.js: ico("play") и т. п.) ---------- */
+.ic { flex: none; display: inline-block; width: 1em; height: 1em; vertical-align: -.14em; overflow: visible;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+/* Крупные значки-заглушки (обложки, «пусто») — линия тоньше, чтобы не выглядели жирно */
+.cover .ic, .art-none .ic, .mu-welcome > b .ic, .mu-hero-art .ic { stroke-width: 1.5; }
+.art-none { color: rgba(255, 255, 255, .75); }
+/* Сердечко: пустое → залитое, когда лайкнуто */
+.mp-like.on .ic, .trk-like.on .ic, .fp-like.on .ic, .cover-likes .ic { fill: currentColor; }
+.mp-like.on .ic, .trk-like.on .ic, .fp-like.on .ic { filter: drop-shadow(0 0 6px #ff3d8b); }
+.trk-like, .trk-more, .mp-like, .fp-like { display: grid; place-items: center; }
+/* Нижнее меню */
+.tabbar i { display: grid; place-items: center; height: 26px; font-size: 24px; filter: none; opacity: .6; }
+.tabbar i .ic { stroke-width: 1.9; }
+.tabbar button.on i { opacity: 1; filter: drop-shadow(0 0 8px var(--pink)); }
+/* Большой плеер: перемешать и повтор — белые; включено = ярко, с подсветкой и точкой снизу */
+.fp-sh, .fp-rep { position: relative; color: #fff; opacity: .5; }
+.fp-sh.on, .fp-rep.on { opacity: 1; filter: drop-shadow(0 0 7px rgba(255, 255, 255, .55)); }
+.fp-sh.on::after, .fp-rep.on::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #fff; }
+.fp-prev, .fp-next { color: #fff; }
+.fp-add { display: inline-flex; align-items: center; gap: 7px; }
+.fp-add .ic { font-size: 17px; }
+.fp-vol .ic { font-size: 20px; opacity: .8; }
+/* Поиск, переключатель «Главная / Моя музыка», кнопки с иконкой */
+.s-ic { display: grid; place-items: center; font-size: 19px; color: var(--mute); }
+.mu-clear { display: grid; place-items: center; font-size: 15px; }
+.mu-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.mu-seg .ic { font-size: 17px; }
+.btn .ic { font-size: 1.05em; margin-right: 3px; }
+.mu-files summary .ic { font-size: 18px; margin-right: 8px; vertical-align: -.2em; }
+.sheet-item > span .ic { font-size: 20px; }
+.mu-play, .mu-shuf, .mu-menu, .mu-hero-play, .mu-top-play { display: grid; place-items: center; }
+.chip.g-best .ic { color: #ffe53d; margin-right: 2px; }.mu-sub { margin: 14px 0 8px; font-size: 13px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.mu-files .pl-grid { margin-bottom: 4px; }

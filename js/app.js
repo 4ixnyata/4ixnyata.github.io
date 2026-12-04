@@ -6,7 +6,7 @@
    ===================================================================== */
 (() => {
   "use strict";
-  const { store, Sound, Music, defs } = Arcade;
+  const { store, Sound, Music, defs, ico, setIco } = Arcade;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -31,15 +31,15 @@
      Вкладки
      ===================================================================== */
   const TABS = [
-    { id: "games", icon: "🎮", label: "Игры" },
-    { id: "music", icon: "🎵", label: "Музыка" },
-    { id: "top", icon: "🏆", label: "Рейтинг" },
-    { id: "me", icon: "👤", label: "Профиль" },
+    { id: "games", icon: "gamepad", label: "Игры" },
+    { id: "music", icon: "note", label: "Музыка" },
+    { id: "top", icon: "trophy", label: "Рейтинг" },
+    { id: "me", icon: "user", label: "Профиль" },
   ];
   let tab = store.get("tab", "games");
   if (!TABS.some((t) => t.id === tab)) tab = "games";
   const tabbar = $("#tabbar");
-  tabbar.innerHTML = TABS.map((t) => `<button type="button" data-t="${t.id}"><i>${t.icon}</i><span>${t.label}</span></button>`).join("");
+  tabbar.innerHTML = TABS.map((t) => `<button type="button" data-t="${t.id}"><i>${ico(t.icon)}</i><span>${t.label}</span></button>`).join("");
   tabbar.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -82,7 +82,7 @@
   let cat = "all", query = "";
   const gTab = $('[data-tab="games"]', home);
   const tools = $(".h-tools", gTab), rows = $(".h-rows", gTab), cardsEl = $("#cards");
-  tools.innerHTML = `<label class="search"><span>🔍</span><input type="search" placeholder="Найти игру…" enterkeyhint="search" autocomplete="off"></label>
+  tools.innerHTML = `<label class="search"><span class="s-ic">${ico("search")}</span><input type="search" placeholder="Найти игру…" enterkeyhint="search" autocomplete="off"></label>
     <div class="chips">${CATS.map((c) => `<button type="button" class="chip-btn" data-c="${c.id}">${c.label}</button>`).join("")}</div>`;
   const gSearch = $("input", tools);
   gSearch.addEventListener("input", () => { query = gSearch.value.trim().toLowerCase(); renderGames(); });
@@ -115,7 +115,7 @@
       a.innerHTML = `<span class="c-emoji" aria-hidden="true">${d.emoji}</span>
         <span class="c-txt"><span class="c-name">${esc(d.name)}</span><span class="c-desc">${d.desc}</span>
         <span class="c-best">${Arcade.cardBest(d)}</span></span>
-        <button type="button" class="c-fav${fav ? " on" : ""}" aria-label="В избранное">${fav ? "★" : "☆"}</button>`;
+        <button type="button" class="c-fav${fav ? " on" : ""}" aria-label="В избранное">${ico("star")}</button>`;
       $(".c-fav", a).addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); Sound.play("tap"); toggleFav(d.id); });
     }
     a.addEventListener("click", () => Sound.play("tap"));
@@ -215,10 +215,10 @@
     if (!online(t)) { toast("Свой файл нельзя добавить в плейлист"); return; }
     const L = lists();
     const box = el("div", "sheet", `<div class="sheet-box"><h3>Добавить в плейлист</h3><div class="sheet-list"></div>
-      <button type="button" class="btn ghost sheet-new">➕ Новый плейлист</button><button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
+      <button type="button" class="btn ghost sheet-new">${ico("plus")} Новый плейлист</button><button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
     const lEl = $(".sheet-list", box);
     L.forEach((p, i) => {
-      const b = el("button", "sheet-item", `<span>📁</span><b>${esc(p.name)}</b><small>${p.tracks.length} тр.</small>`);
+      const b = el("button", "sheet-item", `<span>${ico("library")}</span><b>${esc(p.name)}</b><small>${p.tracks.length} тр.</small>`);
       b.type = "button";
       b.addEventListener("click", () => {
         const all = lists();
@@ -247,7 +247,7 @@
   // Обложка: картинка или цветной квадрат с нотой
   const artHtml = (t, cls = "art") => (t && t.art
     ? `<img class="${cls}" src="${esc(t.art)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-    : `<span class="${cls} art-none">🎵</span>`);
+    : `<span class="${cls} art-none">${ico("note")}</span>`);
 
   // Строка трека в списке
   function trackRow(t, i, list, label, opts = {}) {
@@ -255,8 +255,8 @@
     r.dataset.k = tkey(t);
     r.innerHTML = `<button type="button" class="trk-main">${opts.num ? `<span class="trk-n">${i + 1}</span>` : ""}<span class="trk-art">${artHtml(t)}<span class="eqi" aria-hidden="true"><i></i><i></i><i></i></span></span>
       <span class="trk-txt"><b></b><small></small></span><span class="trk-dur">${t.dur ? mmss(t.dur) : ""}</span></button>
-      <button type="button" class="trk-like" aria-label="Нравится"></button>
-      <button type="button" class="trk-more" aria-label="Ещё">⋯</button>`;
+      <button type="button" class="trk-like" aria-label="Нравится">${ico("heart")}</button>
+      <button type="button" class="trk-more" aria-label="Ещё">${ico("more")}</button>`;
     $("b", r).textContent = t.title;
     $("small", r).textContent = t.artist;
     $(".trk-main", r).addEventListener("click", () => {
@@ -268,10 +268,7 @@
     const like = $(".trk-like", r);
     if (opts.custom) { like.remove(); } else like.addEventListener("click", () => toggleLike(t));
     $(".trk-more", r).addEventListener("click", () => {
-      if (opts.custom) {
-        if (confirm(`Убрать «${t.title}» из своих треков?`)) Music.remove(t.id);
-        return;
-      }
+      if (opts.custom) { localTrackMenu(t, i, opts); return; }
       if (opts.onRemove) {
         const act = confirm("Убрать трек из этого плейлиста?\n(Отмена — добавить в другой)");
         if (act) { opts.onRemove(i); return; }
@@ -280,6 +277,50 @@
     });
     return r;
   }
+  // Меню своего файла: в плейлист устройства / убрать из плейлиста / удалить с устройства
+  function localTrackMenu(t, i, opts) {
+    const after = () => (opts.after ? opts.after() : tab === "music" && MusicTab.render());
+    const sh = el("div", "sheet", `<div class="sheet-box"><h3></h3><p class="note">Добавить в плейлист устройства</p><div class="sheet-list"></div>
+      <button type="button" class="btn ghost s-new">${ico("plus")} Новый плейлист</button>
+      ${opts.onRemove ? `<button type="button" class="sheet-item s-out"><span>${ico("close")}</span><b>Убрать из этого плейлиста</b></button>` : ""}
+      <button type="button" class="sheet-item s-del"><span>${ico("trash")}</span><b>Удалить файл с устройства</b></button>
+      <button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
+    $("h3", sh).textContent = t.title;
+    const lEl = $(".sheet-list", sh);
+    Music.localLists.forEach((l) => {
+      const b = el("button", "sheet-item", `<span>${ico("library")}</span><b></b><small>${l.tracks.length} тр.</small>`);
+      b.type = "button";
+      $("b", b).textContent = l.name;
+      b.addEventListener("click", async () => {
+        sh.remove();
+        const has = l.tracks.some((x) => x.id === t.id);
+        if (!has) await Music.updateList(l.id, (x) => { x.ids.push(t.id); return x; });
+        toast(has ? `Уже есть в «${l.name}»` : `Добавлено в «${l.name}»`);
+        after();
+      });
+      lEl.append(b);
+    });
+    if (!Music.localLists.length) lEl.append(el("p", "empty", "Плейлистов устройства пока нет"));
+    $(".s-new", sh).addEventListener("click", async () => {
+      const name = (prompt("Название плейлиста", "Мои треки") || "").trim().slice(0, 40);
+      if (!name) return;
+      sh.remove();
+      await Music.createList(name, [t.id]);
+      toast(`Создан «${name}»`);
+      after();
+    });
+    if (opts.onRemove) $(".s-out", sh).addEventListener("click", () => { sh.remove(); opts.onRemove(i); });
+    $(".s-del", sh).addEventListener("click", async () => {
+      if (!confirm(`Удалить «${t.title}» с этого устройства? Файл пропадёт из всех плейлистов устройства.`)) return;
+      sh.remove();
+      await Music.remove(t.id);
+      after();
+    });
+    $(".sheet-x", sh).addEventListener("click", () => sh.remove());
+    sh.addEventListener("click", (e) => { if (e.target === sh) sh.remove(); });
+    document.body.append(sh);
+  }
+
   function trackList(list, label, opts) {
     const w = el("div", "trk-list");
     list.forEach((t, i) => w.append(trackRow(t, i, list, label, opts)));
@@ -420,8 +461,8 @@
     box.classList.add("mu");
     box.innerHTML = `<header class="mu-head"><div><small class="mu-hello"></small><h1>Музыка</h1></div>
         <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></header>
-      <label class="search mu-search"><span>🔍</span><input type="search" placeholder="Что хочешь послушать?" enterkeyhint="search" autocomplete="off"><button type="button" class="mu-clear" aria-label="Очистить" hidden>✕</button></label>
-      <div class="seg mu-seg"><button type="button" data-v="home">🏠 Главная</button><button type="button" data-v="mine">📚 Моя музыка</button></div>
+      <label class="search mu-search"><span class="s-ic">${ico("search")}</span><input type="search" placeholder="Что хочешь послушать?" enterkeyhint="search" autocomplete="off"><button type="button" class="mu-clear" aria-label="Очистить" hidden>${ico("close")}</button></label>
+      <div class="seg mu-seg"><button type="button" data-v="home">${ico("home")}Главная</button><button type="button" data-v="mine">${ico("library")}Моя музыка</button></div>
       <div class="m-body"></div>`;
     const input = $("input", box), body = $(".m-body", box), clearBtn = $(".mu-clear", box);
     let view = store.get("mus-view", "home"), sTimer = 0, sReq = 0;
@@ -496,7 +537,7 @@
           if (!list.length) { holder.append(el("p", "empty", "Ничего не нашлось 🤷 Попробуй написать иначе")); return; }
           // Лучший результат — большой карточкой
           const t = list[0];
-          const top = el("section", "m-sec", `<h3>Лучший результат</h3><button type="button" class="mu-top">${artHtml(t, "mu-top-art")}<span class="mu-top-txt"><b></b><small></small></span><span class="mu-top-play">▶</span></button>`);
+          const top = el("section", "m-sec", `<h3>Лучший результат</h3><button type="button" class="mu-top">${artHtml(t, "mu-top-art")}<span class="mu-top-txt"><b></b><small></small></span><span class="mu-top-play">${ico("play")}</span></button>`);
           $("b", top).textContent = t.title;
           $("small", top).textContent = t.artist;
           $(".mu-top", top).addEventListener("click", () => playList(list, 0, q));
@@ -515,7 +556,7 @@
         <div class="mu-page-bg" style="--h:${o.hue}"></div>
         ${o.coverHtml}
         <div class="mu-page-txt"><small>${o.kind}</small><h2></h2><p></p></div>
-        <div class="mu-page-btns"><button type="button" class="mu-play" aria-label="Слушать">▶</button><button type="button" class="mu-shuf" aria-label="Перемешать">🔀</button>${o.menu ? `<button type="button" class="mu-menu" aria-label="Ещё">⋯</button>` : ""}</div>`);
+        <div class="mu-page-btns"><button type="button" class="mu-play" aria-label="Слушать">${ico("play")}</button><button type="button" class="mu-shuf" aria-label="Перемешать">${ico("shuffle")}</button>${o.menu ? `<button type="button" class="mu-menu" aria-label="Ещё">${ico("more")}</button>` : ""}</div>`);
       $("h2", head).textContent = o.title;
       $("p", head).textContent = o.sub;
       $(".m-back", head).addEventListener("click", back);
@@ -533,7 +574,7 @@
         kind: isLikes ? "плейлист" : "твой плейлист", title: p.name,
         sub: p.tracks.length ? `${trWord(p.tracks.length)} · ${totalMin(p.tracks)} мин` : "пока пусто",
         hue: isLikes ? 290 : hueOf(p.name), menu: !isLikes,
-        coverHtml: isLikes ? `<span class="cover cover-likes"><b>♥</b></span>` : cover(p.tracks, "🎧", hueOf(p.name)),
+        coverHtml: isLikes ? `<span class="cover cover-likes"><b>${ico("heart")}</b></span>` : cover(p.tracks, ico("headphones"), hueOf(p.name)),
       });
       $(".mu-play", head).addEventListener("click", () => playList(p.tracks, 0, p.name));
       $(".mu-shuf", head).addEventListener("click", () => shuffleList(p.tracks, p.name));
@@ -541,7 +582,7 @@
       body.append(head);
       body.append(trackList(p.tracks, p.name, {
         num: true,
-        empty: isLikes ? "Жми ♡ у любого трека — и он появится здесь" : "Найди трек через поиск и добавь его кнопкой ⋯",
+        empty: isLikes ? "Жми сердечко у любого трека — и он появится здесь" : "Найди трек через поиск и добавь его через три точки справа",
         onRemove: isLikes ? null : (k) => { const a = lists(); a[which].tracks.splice(k, 1); store.set("playlists", a); openList(which); },
       }));
       scrollTo(0, 0);
@@ -549,8 +590,8 @@
     function listMenu(i) {
       const p = lists()[i];
       const sh = el("div", "sheet", `<div class="sheet-box"><h3></h3>
-        <button type="button" class="sheet-item s-ren"><span>✏️</span><b>Переименовать</b></button>
-        <button type="button" class="sheet-item s-del"><span>🗑</span><b>Удалить плейлист</b></button>
+        <button type="button" class="sheet-item s-ren"><span>${ico("edit")}</span><b>Переименовать</b></button>
+        <button type="button" class="sheet-item s-del"><span>${ico("trash")}</span><b>Удалить плейлист</b></button>
         <button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
       $("h3", sh).textContent = p.name;
       $(".s-ren", sh).addEventListener("click", () => {
@@ -605,10 +646,10 @@
       heroEl.hidden = !t;
       if (!t) return;
       $(".mu-hero-bg", heroEl).style.backgroundImage = t.art ? `url("${String(t.art).replace(/"/g, "")}")` : "";
-      $(".mu-hero-art", heroEl).innerHTML = t.art ? `<img src="${esc(t.art)}" alt="" referrerpolicy="no-referrer">` : "<b>🎵</b>";
+      $(".mu-hero-art", heroEl).innerHTML = t.art ? `<img src="${esc(t.art)}" alt="" referrerpolicy="no-referrer">` : `<b>${ico("note")}</b>`;
       $(".mu-hero-txt b", heroEl).textContent = t.title;
       $(".mu-hero-txt small", heroEl).textContent = t.artist;
-      $(".mu-hero-play", heroEl).textContent = Music.playing ? "⏸" : "▶";
+      setIco($(".mu-hero-play", heroEl), Music.playing ? "pause" : "play");
       heroEl.classList.toggle("on", Music.playing);
     }
     Music.on(renderHero);
@@ -617,23 +658,23 @@
       // Сейчас играет
       heroEl = el("section", "mu-hero", `<div class="mu-hero-bg"></div><button type="button" class="mu-hero-open"><span class="mu-hero-art"></span>
         <span class="mu-hero-txt"><em>Сейчас играет <span class="eq mini"><i></i><i></i><i></i></span></em><b></b><small></small></span></button>
-        <button type="button" class="mu-hero-play" aria-label="Играть">▶</button>`);
+        <button type="button" class="mu-hero-play" aria-label="Играть"></button>`);
       $(".mu-hero-open", heroEl).addEventListener("click", () => FP.open());
       $(".mu-hero-play", heroEl).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
       body.append(heroEl);
       renderHero();
       // Ничего не играет — подсказка, с чего начать
       if (!Music.current) {
-        const w = el("section", "mu-welcome", `<b>🎧</b><h3>Найди любимые треки</h3><p>Напиши в поиске песню или исполнителя, жми ♡ и собирай свои плейлисты — они сохраняются в аккаунте.</p>`);
+        const w = el("section", "mu-welcome", `<b>${ico("headphones")}</b><h3>Найди любимые треки</h3><p>Напиши в поиске песню или исполнителя, жми сердечко и собирай свои плейлисты — они сохраняются в аккаунте.</p>`);
         body.append(w);
       }
       // Твои плейлисты — быстрый доступ
       const L = likes(), P = lists();
-      const ps = el("section", "m-sec", "<h3>📚 Твои плейлисты</h3><div class=\"h-scroll\"></div>");
+      const ps = el("section", "m-sec", "<h3>Твои плейлисты</h3><div class=\"h-scroll\"></div>");
       const sc = $(".h-scroll", ps);
       sc.append(listCard("likes", "Любимые треки", L, true));
       P.forEach((p, i) => sc.append(listCard(i, p.name, p.tracks)));
-      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>＋</b></span><b>Новый плейлист</b>`);
+      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>${ico("plus")}</b></span><b>Новый плейлист</b>`);
       nb.type = "button";
       nb.addEventListener("click", () => newList(render));
       sc.append(nb);
@@ -654,7 +695,7 @@
     }
     // Карточка плейлиста (обложка + название + сколько треков)
     function listCard(which, name, tracks, isLikes) {
-      const b = el("button", "pl-tile", `${isLikes ? `<span class="cover cover-likes"><b>♥</b></span>` : cover(tracks, "🎧", hueOf(name))}<b></b><small>${trWord(tracks.length)}</small>`);
+      const b = el("button", "pl-tile", `${isLikes ? `<span class="cover cover-likes"><b>${ico("heart")}</b></span>` : cover(tracks, ico("headphones"), hueOf(name))}<b></b><small>${trWord(tracks.length)}</small>`);
       b.type = "button";
       $(":scope > b", b).textContent = name;
       b.addEventListener("click", () => { Sound.play("tap"); openList(which); });
@@ -665,28 +706,93 @@
     function renderMine() {
       body.innerHTML = "";
       const L = likes(), P = lists();
-      const s = el("section", "m-sec", `<h3>📚 Плейлисты <small>${P.length + 1}</small></h3><div class="pl-grid"></div>`);
+      const s = el("section", "m-sec", `<h3>Плейлисты <small>${P.length + 1}</small></h3><div class="pl-grid"></div>`);
       const g = $(".pl-grid", s);
       g.append(listCard("likes", "Любимые треки", L, true));
       P.forEach((p, i) => g.append(listCard(i, p.name, p.tracks)));
-      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>＋</b></span><b>Новый плейлист</b><small>создать</small>`);
+      const nb = el("button", "pl-tile pl-new", `<span class="cover"><b>${ico("plus")}</b></span><b>Новый плейлист</b><small>создать</small>`);
       nb.type = "button";
       nb.addEventListener("click", () => newList(renderMine));
       g.append(nb);
       const C = Cloud();
-      const note = el("p", "note", C && C.user ? "☁️ Плейлисты сохраняются в твоём аккаунте" : "Войди в 👤 Профиле — и плейлисты будут на всех твоих устройствах");
+      const note = el("p", "note", C && C.user ? "☁️ Плейлисты сохраняются в твоём аккаунте" : "Войди в Профиле — и плейлисты будут на всех твоих устройствах");
       body.append(s, note);
-      // Свои файлы с устройства (если добавляли)
-      const files = Music.library;
-      const fs = el("details", "mu-files", `<summary>📂 Файлы с этого устройства <small>${files.length}</small></summary>`);
+      // Свои файлы с устройства: плейлисты устройства + все файлы
+      const files = Music.library, LL = Music.localLists;
+      const fs = el("details", "mu-files", `<summary>${ico("folder")}Файлы с этого устройства <small>${files.length}</small></summary>`);
+      fs.open = filesOpen;
+      fs.addEventListener("toggle", () => { filesOpen = fs.open; });
       if (files.length) {
-        fs.append(trackList(files, "Мои треки", { custom: true }));
+        const lg = el("div", "pl-grid");
+        LL.forEach((l) => lg.append(localCard(l)));
+        const ln = el("button", "pl-tile pl-new", `<span class="cover"><b>${ico("plus")}</b></span><b>Новый плейлист</b><small>из своих файлов</small>`);
+        ln.type = "button";
+        ln.addEventListener("click", () => {
+          const name = (prompt("Название плейлиста", "Мои треки") || "").trim().slice(0, 40);
+          if (name) Music.createList(name).then(() => { toast(`Создан «${name}»`); renderMine(); });
+        });
+        lg.append(ln);
+        fs.append(el("h4", "mu-sub", "Плейлисты устройства"), lg, el("h4", "mu-sub", "Все файлы"));
+        fs.append(trackList(files, "Мои треки", { custom: true, after: renderMine }));
         $$(".trk-main", fs).forEach((b, i) => { b.onclick = (e) => { e.stopImmediatePropagation(); Sound.unlock(); Music.playLibrary(i); }; });
       }
-      const add = el("label", "btn ghost", `➕ Добавить mp3 с устройства<input type="file" accept="audio/*" multiple hidden>`);
-      $("input", add).addEventListener("change", (e) => { Music.add([...e.target.files]).then(() => { if (view === "mine") renderMine(); }); e.target.value = ""; });
-      fs.append(add, el("p", "note", "Эти файлы хранятся только в этом браузере — не в аккаунте. При выходе из аккаунта они остаются"));
+      const add = el("label", "btn ghost", `${ico("plus")} Добавить mp3 с устройства<input type="file" accept="audio/*" multiple hidden>`);
+      $("input", add).addEventListener("change", (e) => {
+        const n = e.target.files.length;
+        if (n) toast("Добавляю…");
+        Music.add([...e.target.files]).then((k) => { toast(k ? `Добавлено файлов: ${k}` : "Это не похоже на музыку"); if (view === "mine") renderMine(); });
+        e.target.value = "";
+      });
+      fs.append(add, el("p", "note", "Эти файлы хранятся только в этом браузере — не в аккаунте. При выходе из аккаунта они остаются. Название, исполнитель и обложка берутся из самого mp3"));
       body.append(fs);
+    }
+    let filesOpen = false;
+    function localCard(l) {
+      const b = el("button", "pl-tile", `${cover(l.tracks, ico("headphones"), hueOf(l.name))}<b></b><small>${trWord(l.tracks.length)}</small>`);
+      b.type = "button";
+      $(":scope > b", b).textContent = l.name;
+      b.addEventListener("click", () => { Sound.play("tap"); openLocalList(l.id); });
+      return b;
+    }
+    // Плейлист из своих файлов (живёт только на этом устройстве)
+    function openLocalList(id) {
+      const l = Music.localLists.find((x) => x.id === id);
+      if (!l) { back(); return; }
+      view = "page";
+      $$(".seg button", box).forEach((b) => b.classList.remove("on"));
+      body.innerHTML = "";
+      const hue = hueOf(l.name);
+      const head = pageHead({ kind: "плейлист устройства", title: l.name, sub: l.tracks.length ? trWord(l.tracks.length) : "пока пусто", hue, menu: true, coverHtml: cover(l.tracks, ico("headphones"), hue) });
+      $(".mu-play", head).addEventListener("click", () => playList(l.tracks, 0, l.name));
+      $(".mu-shuf", head).addEventListener("click", () => shuffleList(l.tracks, l.name));
+      $(".mu-menu", head).addEventListener("click", () => localListMenu(l));
+      body.append(head, trackList(l.tracks, l.name, {
+        num: true, custom: true,
+        empty: "Добавь сюда свои файлы: три точки у трека → выбери этот плейлист",
+        onRemove: (k) => Music.updateList(id, (x) => { x.ids.splice(k, 1); return x; }).then(() => openLocalList(id)),
+        after: () => openLocalList(id),
+      }));
+      scrollTo(0, 0);
+    }
+    function localListMenu(l) {
+      const sh = el("div", "sheet", `<div class="sheet-box"><h3></h3>
+        <button type="button" class="sheet-item s-ren"><span>${ico("edit")}</span><b>Переименовать</b></button>
+        <button type="button" class="sheet-item s-del"><span>${ico("trash")}</span><b>Удалить плейлист</b><small>файлы останутся</small></button>
+        <button type="button" class="btn ghost sheet-x">Отмена</button></div>`);
+      $("h3", sh).textContent = l.name;
+      $(".s-ren", sh).addEventListener("click", () => {
+        sh.remove();
+        const name = (prompt("Новое название", l.name) || "").trim().slice(0, 40);
+        if (name) Music.updateList(l.id, (x) => { x.name = name; return x; }).then(() => openLocalList(l.id));
+      });
+      $(".s-del", sh).addEventListener("click", () => {
+        sh.remove();
+        if (!confirm(`Удалить плейлист «${l.name}»? Сами файлы останутся.`)) return;
+        Music.updateList(l.id, () => null).then(() => { view = "mine"; store.set("mus-view", "mine"); filesOpen = true; render(); });
+      });
+      $(".sheet-x", sh).addEventListener("click", () => sh.remove());
+      sh.addEventListener("click", (e) => { if (e.target === sh) sh.remove(); });
+      document.body.append(sh);
     }
 
     function render() {
@@ -703,8 +809,6 @@
         const k = r.dataset.k;
         const liked = likes().some((x) => tkey(x) === k);
         const lk = $(".trk-like", r);
-        const h = liked ? "♥" : "♡";
-        if (lk && lk.textContent !== h) lk.textContent = h; // без лишних изменений — иначе MutationObserver зациклится
         if (lk) lk.classList.toggle("on", liked);
         r.classList.toggle("cur", !!cur && tkey(cur) === k);
         r.classList.toggle("playing", !!cur && tkey(cur) === k && Music.playing);
@@ -720,10 +824,10 @@
      ===================================================================== */
   const player = $("#player");
   player.innerHTML = `<div class="mp-prog"><i></i></div>
-    <div class="mp-row"><button type="button" class="mp-open">${artHtml(null, "mp-art")}<span class="mp-txt"><b>Музыка</b><small>нажми ▶</small></span></button>
-    <button type="button" class="mp-like" aria-label="Нравится">♡</button>
-    <button type="button" class="pl-btn mp-play" aria-label="Играть">▶</button>
-    <button type="button" class="pl-btn mp-next" aria-label="Следующий">⏭</button></div>`;
+    <div class="mp-row"><button type="button" class="mp-open">${artHtml(null, "mp-art")}<span class="mp-txt"><b>Музыка</b><small>выбери трек</small></span></button>
+    <button type="button" class="mp-like" aria-label="Нравится">${ico("heart")}</button>
+    <button type="button" class="pl-btn mp-play" aria-label="Играть" data-ic="play">${ico("play")}</button>
+    <button type="button" class="pl-btn mp-next" aria-label="Следующий">${ico("next")}</button></div>`;
   player.hidden = true;
   const mpBar = $(".mp-prog i", player);
   $(".mp-play", player).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
@@ -733,14 +837,13 @@
   let lastArt = null;
   function renderMini() {
     const t = Music.current;
-    $(".mp-play", player).textContent = Music.playing ? "⏸" : "▶";
+    setIco($(".mp-play", player), Music.playing ? "pause" : "play");
     $(".mp-txt b", player).textContent = t ? t.title : "Музыка";
-    $(".mp-txt small", player).textContent = t ? t.artist : "нажми ▶";
+    $(".mp-txt small", player).textContent = t ? t.artist : "выбери трек";
     const art = t && t.art ? t.art : "";
     if (art !== lastArt) { lastArt = art; $(".mp-art", player).outerHTML = artHtml(t, "mp-art"); }
     const lk = $(".mp-like", player);
     const liked = isLiked(t);
-    lk.textContent = liked ? "♥" : "♡";
     lk.classList.toggle("on", liked);
     lk.hidden = !online(t);
     player.classList.toggle("playing", Music.playing);
@@ -762,19 +865,19 @@
   const FP = (() => {
     const fp = $("#fullplayer");
     fp.innerHTML = `<div class="fp-bg"></div><div class="fp-in">
-      <div class="fp-top"><button type="button" class="icon-btn fp-x" aria-label="Свернуть">▾</button><span class="fp-label"></span><button type="button" class="icon-btn fp-q" aria-label="Очередь">☰</button></div>
+      <div class="fp-top"><button type="button" class="icon-btn fp-x" aria-label="Свернуть">${ico("down")}</button><span class="fp-label"></span><button type="button" class="icon-btn fp-q" aria-label="Очередь">${ico("queue")}</button></div>
       <div class="fp-art-wrap"><div class="fp-art"></div></div>
-      <div class="fp-meta"><div><b class="fp-title"></b><small class="fp-artist"></small></div><button type="button" class="fp-like" aria-label="Нравится">♡</button></div>
+      <div class="fp-meta"><div><b class="fp-title"></b><small class="fp-artist"></small></div><button type="button" class="fp-like" aria-label="Нравится">${ico("heart")}</button></div>
       <input class="fp-seek" type="range" min="0" max="1000" value="0" aria-label="Перемотка">
       <div class="fp-times"><span class="fp-cur">0:00</span><span class="fp-dur">0:00</span></div>
       <div class="fp-ctrl">
-        <button type="button" class="fp-sh" aria-label="Перемешать">🔀</button>
-        <button type="button" class="fp-prev" aria-label="Назад">⏮</button>
-        <button type="button" class="fp-play" aria-label="Играть">▶</button>
-        <button type="button" class="fp-next" aria-label="Вперёд">⏭</button>
-        <button type="button" class="fp-rep" aria-label="Повтор">🔁</button>
+        <button type="button" class="fp-sh" aria-label="Перемешать">${ico("shuffle")}</button>
+        <button type="button" class="fp-prev" aria-label="Назад">${ico("prev")}</button>
+        <button type="button" class="fp-play" aria-label="Играть" data-ic="play">${ico("play")}</button>
+        <button type="button" class="fp-next" aria-label="Вперёд">${ico("next")}</button>
+        <button type="button" class="fp-rep" aria-label="Повтор" data-ic="repeat">${ico("repeat")}</button>
       </div>
-      <div class="fp-extra"><button type="button" class="fp-add">➕ В плейлист</button><label class="fp-vol pc-only">🔊<input type="range" min="0" max="1" step="0.05"></label></div>
+      <div class="fp-extra"><button type="button" class="fp-add">${ico("plus")}<span>В плейлист</span></button><label class="fp-vol pc-only">${ico("vol")}<input type="range" min="0" max="1" step="0.05"></label></div>
       <div class="fp-queue" hidden><h3>Очередь</h3><div class="fp-qlist"></div></div>
     </div>`;
     const seek = $(".fp-seek", fp);
@@ -783,11 +886,11 @@
     $(".fp-play", fp).addEventListener("click", () => { Sound.unlock(); Music.toggle(); });
     $(".fp-next", fp).addEventListener("click", () => Music.next());
     $(".fp-prev", fp).addEventListener("click", () => Music.prev());
-    $(".fp-sh", fp).addEventListener("click", () => { Music.setShuffle(!Music.shuffle); toast(Music.shuffle ? "🔀 Перемешивание включено" : "Перемешивание выключено"); });
+    $(".fp-sh", fp).addEventListener("click", () => { Music.setShuffle(!Music.shuffle); toast(Music.shuffle ? "Перемешивание включено" : "Перемешивание выключено"); });
     $(".fp-rep", fp).addEventListener("click", () => {
       const nx = { all: "one", one: "off", off: "all" }[Music.repeat];
       Music.setRepeat(nx);
-      toast({ all: "🔁 Повтор очереди", one: "🔂 Повтор трека", off: "Без повтора" }[nx]);
+      toast({ all: "Повтор очереди", one: "Повтор трека", off: "Без повтора" }[nx]);
     });
     $(".fp-like", fp).addEventListener("click", () => toggleLike(Music.current));
     $(".fp-add", fp).addEventListener("click", () => addToList(Music.current));
@@ -828,17 +931,16 @@
       const art = t && t.art ? t.art : "";
       if (art !== lastFpArt) {
         lastFpArt = art;
-        $(".fp-art", fp).innerHTML = art ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">` : `<span class="art-none">🎵</span>`;
+        $(".fp-art", fp).innerHTML = art ? `<img src="${esc(art)}" alt="" referrerpolicy="no-referrer">` : `<span class="art-none">${ico("note")}</span>`;
         $(".fp-bg", fp).style.backgroundImage = art ? `url("${art.replace(/"/g, "")}")` : "";
       }
-      $(".fp-play", fp).textContent = Music.playing ? "⏸" : "▶";
+      setIco($(".fp-play", fp), Music.playing ? "pause" : "play");
       fp.classList.toggle("playing", Music.playing);
       $(".fp-sh", fp).classList.toggle("on", Music.shuffle);
       const rp = $(".fp-rep", fp);
-      rp.textContent = Music.repeat === "one" ? "🔂" : "🔁";
+      setIco(rp, Music.repeat === "one" ? "repeat1" : "repeat");
       rp.classList.toggle("on", Music.repeat !== "off");
       const liked = isLiked(t), lk = $(".fp-like", fp);
-      lk.textContent = liked ? "♥" : "♡";
       lk.classList.toggle("on", liked);
       lk.hidden = !online(t);
       $(".fp-add", fp).hidden = !online(t);
@@ -910,7 +1012,7 @@
       const holder = el("div", "top-list");
       holder.append(el("div", "m-load", "<i></i><i></i><i></i>"));
       topBox.append(holder);
-      if (!C.user) topBox.insertBefore(el("p", "top-hint", `Войди в профиле 👤, чтобы попасть в таблицу`), holder);
+      if (!C.user) topBox.insertBefore(el("p", "top-hint", `Войди в профиле, чтобы попасть в таблицу`), holder);
       C.board(Arcade.bestKey(d, modes ? mode : "")).then((rowsList) => {
         holder.innerHTML = "";
         if (!rowsList.length) { holder.append(el("p", "empty", "Тут пока никого. Стань первым! 🚀")); return; }
@@ -1009,8 +1111,8 @@
       ap.innerHTML = `<h3>📱 Приложение</h3><p class="note">Открой меню браузера (⋮) → <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b>.</p>`;
     }
     const ss = $(".set-sound", meBox);
-    const syncS = () => { $("b", ss).textContent = Sound.on ? "Вкл 🔊" : "Выкл 🔇"; ss.classList.toggle("on", Sound.on); };
-    ss.addEventListener("click", () => { Sound.toggle(); syncS(); Sound.play("tap"); const sb = $("#sound"); if (sb) sb.textContent = Sound.on ? "🔊" : "🔇"; });
+    const syncS = () => { $("b", ss).textContent = Sound.on ? "Вкл" : "Выкл"; ss.classList.toggle("on", Sound.on); };
+    ss.addEventListener("click", () => { Sound.toggle(); syncS(); Sound.play("tap"); const sb = $("#sound"); setIco($("#sound"), Sound.on ? "vol" : "mute"); });
     syncS();
   }
   Arcade.rerender = () => { if (!document.documentElement.classList.contains("in-game")) renderTab(tab); };

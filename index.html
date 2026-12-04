@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Nunito:wght@600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <!-- Фон: неоновый закат и бегущая сетка -->
@@ -26,7 +26,7 @@
   <main id="home" class="home">
     <section class="tab" data-tab="games">
       <header class="hero">
-        <button id="sound" class="icon-btn sound" type="button" aria-label="Звук">🔊</button>
+        <button id="sound" class="icon-btn sound" type="button" aria-label="Звук" data-ic="vol"><svg class="ic ic-vol" aria-hidden="true"><use href="#i-vol"/></svg></button>
         <h1 class="logo">АРКАДА</h1>
         <p class="tag">игры · музыка · рейтинг</p>
       </header>
@@ -40,7 +40,7 @@
     <section class="tab" data-tab="me" hidden></section>
   </main>
 
-  <!-- Мини-плеер (снизу; в игре — по кнопке 🎵) -->
+  <!-- Мини-плеер (снизу; в игре — по кнопке с нотой) -->
   <div id="player" class="player" hidden></div>
   <!-- Большой плеер «Сейчас играет» -->
   <div id="fullplayer" class="fp" hidden></div>
@@ -50,12 +50,12 @@
   <!-- Экран игры: верхняя панель, поле, кнопки управления -->
   <section id="game" class="game" hidden>
     <div class="bar">
-      <button class="icon-btn g-back" type="button" aria-label="В меню">←</button>
+      <button class="icon-btn g-back" type="button" aria-label="В меню" data-ic="back"><svg class="ic ic-back" aria-hidden="true"><use href="#i-back"/></svg></button>
       <h2 class="g-title"></h2>
       <div class="chip g-score"><i></i><b>0</b></div>
-      <div class="chip g-best">🏆<b>—</b></div>
-      <button class="icon-btn g-mus" type="button" aria-label="Музыка">🎵</button>
-      <button class="icon-btn g-pause" type="button" aria-label="Пауза" disabled>⏸</button>
+      <div class="chip g-best"><svg class="ic ic-trophy" aria-hidden="true"><use href="#i-trophy"/></svg><b>—</b></div>
+      <button class="icon-btn g-mus" type="button" aria-label="Музыка" data-ic="note"><svg class="ic ic-note" aria-hidden="true"><use href="#i-note"/></svg></button>
+      <button class="icon-btn g-pause" type="button" aria-label="Пауза" disabled data-ic="pause"><svg class="ic ic-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>
     </div>
     <div class="stage">
       <div class="g-root"></div>
@@ -66,7 +66,7 @@
   </section>
 
   <!-- Порядок скриптов = порядок карточек в меню -->
-  <script src="js/core.js?v=14"></script>
+  <script src="js/core.js?v=15"></script>
   <script src="js/net.js?v=12"></script>
   <script src="js/games/pixelrun.js?v=8"></script>
   <script src="js/games/snake.js?v=8"></script>
@@ -98,6 +98,6 @@
   <script src="js/games/nardy.js?v=1"></script>
   <script src="js/games/salon.js?v=1"></script>
   <script src="js/cloud.js?v=6"></script>
-  <script src="js/app.js?v=8"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>
